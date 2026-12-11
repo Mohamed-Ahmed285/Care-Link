@@ -28,7 +28,7 @@
                     <Circle fill="#E5A15D" radius="28" />
                 </StackPane>
 
-                <Label ellipsisString="" style="-fx-font-size: 32px;                               -fx-font-weight: bold;                               -fx-text-fill: #F5F2E9;" text="Together,we make a difference." wrapText="true" />
+                <Label ellipsisString="" prefHeight="156.0" prefWidth="270.0" style="-fx-font-size: 32px;                               -fx-font-weight: bold;                               -fx-text-fill: #F5F2E9;" text="Together,we make a difference." wrapText="true" />
 
                 <Label ellipsisString="" style="-fx-font-size: 14px;                               -fx-text-fill: #C3D5CE;                               -fx-line-spacing: 5px;" text="Connecting communities with the support and resources they need." wrapText="true" />
 
