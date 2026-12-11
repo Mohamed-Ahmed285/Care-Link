@@ -21,6 +21,7 @@ target/
 .settings
 .springBeans
 .sts4-cache
+.idea/
 
 ### NetBeans ###
 /nbproject/private/
@@ -37,3 +38,6 @@ build/
 
 ### Mac OS ###
 .DS_Store
+# SQLite databases (generated on first run from schema.sql + seed.sql)
+*.db
+*.db-journal
