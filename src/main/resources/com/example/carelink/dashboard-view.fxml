@@ -1,153 +1,137 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<?import javafx.geometry.*?>
+<?import javafx.geometry.Insets?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
+<?import java.net.URL?>
 
-<BorderPane fx:id="rootPane" prefHeight="700" prefWidth="1100" style="-fx-background-color: #F5F2E9;"
-            xmlns="http://javafx.com/javafx/11.0.14-internal" xmlns:fx="http://javafx.com/fxml/1"
+<BorderPane fx:id="rootPane"
+            prefHeight="540"
+            prefWidth="1080"
+            style="-fx-background-color: #F3F6FB;"
+            xmlns="http://javafx.com/javafx/21"
+            xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="com.example.carelink.DashboardController">
 
-    <!-- SIDEBAR -->
     <left>
-        <VBox minWidth="255" prefWidth="255" spacing="22" style="-fx-background-color: #173D3B;">
-
+        <VBox minWidth="228" prefWidth="228" spacing="14"
+              style="-fx-background-color: #17263C;">
             <padding>
-                <Insets bottom="30" left="22" right="20" top="35"/>
+                <Insets top="22" right="18" bottom="20" left="20"/>
             </padding>
 
-            <Label style="-fx-font-size: 29px;                           -fx-font-weight: bold;                           -fx-text-fill: #F5F2E9;"
-                   text="carelink."/>
-
-            <Label style="-fx-font-size: 10px;                           -fx-font-weight: bold;                           -fx-text-fill: #E5A15D;"
-                   text="COMMUNITY RELIEF"/>
-
-            <Region VBox.vgrow="ALWAYS"/>
-
-            <Label style="-fx-font-size: 10px;                           -fx-font-weight: bold;                           -fx-text-fill: #A9C0B7;"
-                   text="YOUR WORKSPACE"/>
-
-            <VBox fx:id="navigationBox" fillWidth="true" spacing="9"/>
+            <Label text="carelink."
+                   style="-fx-font-size: 27px; -fx-font-weight: bold; -fx-text-fill: #F5F8FC;"/>
+            <Label text="COMMUNITY RELIEF"
+                   style="-fx-font-size: 9px; -fx-font-weight: bold; -fx-text-fill: #5ED1BF;"/>
 
             <Region VBox.vgrow="ALWAYS"/>
 
-            <VBox spacing="5"
-                  style="-fx-border-color: #42625D;                          -fx-border-width: 1 0 0 0;                          -fx-padding: 18 0 0 0;">
+            <Label text="YOUR WORKSPACE"
+                   style="-fx-font-size: 9px; -fx-font-weight: bold; -fx-text-fill: #93A4BB;"/>
+            <VBox fx:id="navigationBox" fillWidth="true" spacing="6"/>
 
-                <Label style="-fx-font-size: 13px;                               -fx-font-weight: bold;                               -fx-text-fill: #F5F2E9;"
-                       text="CareLink"/>
+            <Region VBox.vgrow="ALWAYS"/>
 
-                <Label style="-fx-font-size: 10px;                               -fx-text-fill: #A9C0B7;"
-                       text="Making community support easier." wrapText="true"/>
+            <VBox spacing="4"
+                  style="-fx-border-color: #34445A; -fx-border-width: 1 0 0 0; -fx-padding: 14 0 0 0;">
+                <Label text="CareLink"
+                       style="-fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: #F5F8FC;"/>
+                <Label text="Making community support easier."
+                       wrapText="true"
+                       style="-fx-font-size: 10px; -fx-text-fill: #AAB7C8;"/>
             </VBox>
-
         </VBox>
     </left>
 
-    <!-- MAIN CONTENT -->
     <center>
-        <VBox fx:id="homeContent" spacing="25">
-
+        <VBox fx:id="homeContent" spacing="12">
             <padding>
-                <Insets bottom="35" left="38" right="38" top="32"/>
+                <Insets top="16" right="26" bottom="16" left="26"/>
             </padding>
 
-            <!-- TOP HEADER -->
             <HBox alignment="CENTER_LEFT" spacing="10">
-
-                <VBox spacing="4">
-                    <Label style="-fx-font-size: 10px;                                   -fx-font-weight: bold;                                   -fx-text-fill: #B47A42;"
-                           text="YOUR WORKSPACE"/>
-
-                    <Label style="-fx-font-size: 15px;                                   -fx-text-fill: #77847D;"
-                           text="Dashboard overview"/>
+                <VBox spacing="3">
+                    <Label text="YOUR WORKSPACE"
+                           style="-fx-font-size: 9px; -fx-font-weight: bold; -fx-text-fill: #3778D4;"/>
+                    <Label text="Dashboard overview"
+                           style="-fx-font-size: 14px; -fx-text-fill: #6C7C92;"/>
                 </VBox>
-
                 <Region HBox.hgrow="ALWAYS"/>
-
-                <Label style="-fx-font-size: 10px;                               -fx-font-weight: bold;                               -fx-text-fill: #82918A;"
-                       text="CARELINK  /  COMMUNITY"/>
-
+                <Label text="CARELINK  /  COMMUNITY"
+                       style="-fx-font-size: 9px; -fx-font-weight: bold; -fx-text-fill: #8291A5;"/>
             </HBox>
 
-            <!-- WELCOME PANEL -->
-            <VBox spacing="13"
-                  style="-fx-background-color: #173D3B;                          -fx-background-radius: 9;">
-
+            <VBox spacing="8"
+                  style="-fx-background-color: linear-gradient(to right, #1B304B, #294C70); -fx-background-radius: 12;">
                 <padding>
-                    <Insets bottom="30" left="30" right="30" top="28"/>
+                    <Insets top="17" right="22" bottom="17" left="22"/>
                 </padding>
-
-                <Label style="-fx-font-size: 10px;                               -fx-font-weight: bold;                               -fx-text-fill: #E5A15D;"
-                       text="WELCOME TO CARELINK"/>
-
-                <Label fx:id="pageTitle"
-                       style="-fx-font-size: 30px;                               -fx-font-weight: bold;                               -fx-text-fill: #F5F2E9;"
-                       text="Dashboard"/>
-
-                <Label fx:id="pageDescription"
-                       style="-fx-font-size: 13px;                               -fx-text-fill: #C3D5CE;"
-                       text="Welcome to CareLink!" wrapText="true"/>
-
+                <Label text="WELCOME TO CARELINK"
+                       style="-fx-font-size: 9px; -fx-font-weight: bold; -fx-text-fill: #72D9C6;"/>
+                <Label fx:id="pageTitle" text="Dashboard"
+                       style="-fx-font-size: 25px; -fx-font-weight: bold; -fx-text-fill: #FFFFFF;"/>
+                <Label fx:id="pageDescription" text="Welcome to CareLink!" wrapText="true"
+                       style="-fx-font-size: 12px; -fx-text-fill: #D0D9E5;"/>
             </VBox>
 
-            <!-- SECTION TITLE -->
-            <VBox spacing="5">
-                <Label style="-fx-font-size: 21px;                               -fx-font-weight: bold;                               -fx-text-fill: #173D3B;"
-                       text="At a glance"/>
-
-                <Label style="-fx-font-size: 12px;                               -fx-text-fill: #77847D;"
-                       text="Your community workspace, all in one place."/>
+            <VBox spacing="3">
+                <Label text="At a glance"
+                       style="-fx-font-size: 19px; -fx-font-weight: bold; -fx-text-fill: #1B2A40;"/>
+                <Label text="Your community workspace, all in one place."
+                       style="-fx-font-size: 11px; -fx-text-fill: #738198;"/>
             </VBox>
 
-            <!-- INFO CARDS -->
-            <HBox spacing="15">
-
-                <VBox prefHeight="102.0" prefWidth="33.0" spacing="12"
-                      style="-fx-background-color: white;                              -fx-background-radius: 8;                              -fx-border-color: #E5A15D;                              -fx-border-width: 0 0 0 4;                              -fx-border-radius: 8;"
-                      HBox.hgrow="ALWAYS">
-
+            <HBox spacing="12">
+                <VBox minHeight="88" prefHeight="88" spacing="7" HBox.hgrow="ALWAYS"
+                      style="-fx-background-color: #FFFFFF; -fx-background-radius: 10; -fx-border-color: #E3EAF2; -fx-border-radius: 10; -fx-effect: dropshadow(gaussian, rgba(28, 48, 75, 0.06), 10, 0, 0, 2);">
                     <padding>
-                        <Insets bottom="20" left="18" right="18" top="20"/>
+                        <Insets top="12" right="14" bottom="12" left="14"/>
                     </padding>
+                    <Label text="01  /  YOUR WORKSPACE"
+                           style="-fx-font-size: 9px; -fx-font-weight: bold; -fx-text-fill: #3778D4;"/>
+                    <Label text="Your navigation is tailored to your role." wrapText="true"
+                           style="-fx-font-size: 11px; -fx-text-fill: #53647B;"/>
                 </VBox>
 
-                <VBox spacing="12"
-                      style="-fx-background-color: white;                              -fx-background-radius: 8;                              -fx-border-color: #7B9C8C;                              -fx-border-width: 0 0 0 4;                              -fx-border-radius: 8;"
-                      HBox.hgrow="ALWAYS">
-
+                <VBox minHeight="88" prefHeight="88" spacing="7" HBox.hgrow="ALWAYS"
+                      style="-fx-background-color: #FFFFFF; -fx-background-radius: 10; -fx-border-color: #E3EAF2; -fx-border-radius: 10; -fx-effect: dropshadow(gaussian, rgba(28, 48, 75, 0.06), 10, 0, 0, 2);">
                     <padding>
-                        <Insets bottom="20" left="18" right="18" top="20"/>
+                        <Insets top="12" right="14" bottom="12" left="14"/>
                     </padding>
+                    <Label text="02  /  COMMUNITY SUPPORT"
+                           style="-fx-font-size: 9px; -fx-font-weight: bold; -fx-text-fill: #1C9B89;"/>
+                    <Label text="Use your tools to connect people with help." wrapText="true"
+                           style="-fx-font-size: 11px; -fx-text-fill: #53647B;"/>
                 </VBox>
 
-                <VBox spacing="12"
-                      style="-fx-background-color: white;                              -fx-background-radius: 8;                              -fx-border-color: #D6B58E;                              -fx-border-width: 0 0 0 4;                              -fx-border-radius: 8;"
-                      HBox.hgrow="ALWAYS">
-
+                <VBox minHeight="88" prefHeight="88" spacing="7" HBox.hgrow="ALWAYS"
+                      style="-fx-background-color: #FFFFFF; -fx-background-radius: 10; -fx-border-color: #E3EAF2; -fx-border-radius: 10; -fx-effect: dropshadow(gaussian, rgba(28, 48, 75, 0.06), 10, 0, 0, 2);">
                     <padding>
-                        <Insets bottom="20" left="18" right="18" top="20"/>
+                        <Insets top="12" right="14" bottom="12" left="14"/>
                     </padding>
+                    <Label text="03  /  GET STARTED"
+                           style="-fx-font-size: 9px; -fx-font-weight: bold; -fx-text-fill: #8A68C7;"/>
+                    <Label text="Choose a page from the menu to continue." wrapText="true"
+                           style="-fx-font-size: 11px; -fx-text-fill: #53647B;"/>
                 </VBox>
-
             </HBox>
 
-            <!-- BOTTOM NOTE -->
-            <VBox spacing="8" style="-fx-background-color: #EAE6D9;                          -fx-background-radius: 8;">
-
+            <HBox alignment="CENTER_LEFT" spacing="8"
+                  style="-fx-background-color: #E8F0FA; -fx-background-radius: 8;">
                 <padding>
-                    <Insets bottom="18" left="22" right="22" top="18"/>
+                    <Insets top="10" right="14" bottom="10" left="14"/>
                 </padding>
-
-                <Label style="-fx-font-size: 10px;                               -fx-font-weight: bold;                               -fx-text-fill: #B47A42;"
-                       text="SMALL ACTIONS. REAL IMPACT."/>
-
-                <Label style="-fx-font-size: 12px;                               -fx-text-fill: #52645D;"
-                       text="Every contribution helps build a more connected and supported community." wrapText="true"/>
-
-            </VBox>
-
+                <Label text="CARELINK"
+                       style="-fx-font-size: 9px; -fx-font-weight: bold; -fx-text-fill: #3778D4;"/>
+                <Label text="Small actions. Real impact."
+                       style="-fx-font-size: 11px; -fx-text-fill: #53647B;"/>
+            </HBox>
         </VBox>
     </center>
+
+    <stylesheets>
+        <URL value="@carelink-theme.css"/>
+    </stylesheets>
 
 </BorderPane>

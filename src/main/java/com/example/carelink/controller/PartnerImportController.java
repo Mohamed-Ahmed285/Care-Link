@@ -167,7 +167,7 @@ public class PartnerImportController {
                     "-fx-font-size: 13px; "
                             + "-fx-font-weight: bold; "
                             + "-fx-text-fill: "
-                            + (allGood ? "#26734D" : "#B34A3C")
+                            + (allGood ? "#1C9B89" : "#B34A3C")
                             + ";"
             );
 

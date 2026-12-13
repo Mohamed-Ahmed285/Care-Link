@@ -3,99 +3,104 @@
 <?import javafx.geometry.*?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
+<?import java.net.URL?>
 
 <ScrollPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="com.example.carelink.controller.PartnerImportController"
             fitToWidth="true"
-            style="-fx-background: #F5F2E9; -fx-background-color: #F5F2E9;">
-    <VBox spacing="22" style="-fx-background-color: #F5F2E9;">
+            style="-fx-background: #F3F6FB; -fx-background-color: #F3F6FB;">
+    <stylesheets>
+        <URL value="@carelink-theme.css"/>
+    </stylesheets>
+    <VBox spacing="16" style="-fx-background-color: #F3F6FB;">
         <padding>
-            <Insets top="32" right="38" bottom="35" left="38"/>
+            <Insets top="22" right="28" bottom="24" left="28"/>
         </padding>
 
         <!-- PAGE TITLE PANEL -->
-        <VBox spacing="10" style="-fx-background-color: #173D3B; -fx-background-radius: 9;">
+        <VBox spacing="10"
+              style="-fx-background-color: linear-gradient(to right, #1B304B, #294C70); -fx-background-radius: 12;">
             <padding>
-                <Insets top="24" right="30" bottom="24" left="30"/>
+                <Insets top="18" right="24" bottom="18" left="24"/>
             </padding>
             <Label text="PARTNER MANAGEMENT"
-                   style="-fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: #E5A15D;"/>
+                   style="-fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: #5ED1BF;"/>
             <Label text="Partner Data Import"
-                   style="-fx-font-size: 28px; -fx-font-weight: bold; -fx-text-fill: #F5F2E9;"/>
+                   style="-fx-font-size: 28px; -fx-font-weight: bold; -fx-text-fill: #F5F8FC;"/>
             <Label text="Bring partner records into CareLink. Each good record becomes a pending request in the review queue."
-                   wrapText="true" style="-fx-font-size: 13px; -fx-text-fill: #C3D5CE;"/>
+                   wrapText="true" style="-fx-font-size: 13px; -fx-text-fill: #D0D9E5;"/>
         </VBox>
 
         <!-- FORM SECTION -->
-        <VBox spacing="16"
-              style="-fx-background-color: white; -fx-background-radius: 8; -fx-border-color: #E5A15D; -fx-border-width: 0 0 0 4; -fx-border-radius: 8;">
+        <VBox spacing="13"
+              style="-fx-background-color: white; -fx-background-radius: 10; -fx-border-color: #E3EAF2; -fx-border-radius: 10; -fx-effect: dropshadow(gaussian, rgba(28, 48, 75, 0.06), 10, 0, 0, 2);">
             <padding>
-                <Insets top="22" right="25" bottom="22" left="25"/>
+                <Insets top="18" right="22" bottom="18" left="22"/>
             </padding>
 
             <Label text="IMPORT PARTNER RECORDS"
-                   style="-fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: #B47A42;"/>
+                   style="-fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: #3778D4;"/>
 
             <HBox spacing="14" alignment="BOTTOM_LEFT">
                 <VBox spacing="6" HBox.hgrow="ALWAYS">
                     <Label text="DATA SOURCE"
-                           style="-fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: #52645D;"/>
+                           style="-fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: #53647B;"/>
                     <ComboBox fx:id="sourceComboBox" maxWidth="Infinity"/>
                 </VBox>
                 <VBox spacing="6" HBox.hgrow="ALWAYS">
                     <Label text="SAMPLE RECORD (FICTIONAL)"
-                           style="-fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: #52645D;"/>
+                           style="-fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: #53647B;"/>
                     <ComboBox fx:id="sampleComboBox" maxWidth="Infinity" promptText="Choose a seeded sample"/>
                 </VBox>
                 <Button text="Load sample" onAction="#handleLoadSample"
-                        style="-fx-background-color: #EAE6D9; -fx-text-fill: #173D3B; -fx-font-weight: bold; -fx-background-radius: 5; -fx-cursor: hand;"/>
+                        style="-fx-background-color: #E8F0FA; -fx-text-fill: #17263C; -fx-font-weight: bold; -fx-background-radius: 5; -fx-cursor: hand;"/>
             </HBox>
 
             <VBox spacing="6">
                 <Label text="PARTNER DATA"
-                       style="-fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: #52645D;"/>
-                <TextArea fx:id="inputTextArea" prefHeight="200" minHeight="160"
+                       style="-fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: #53647B;"/>
+                <TextArea fx:id="inputTextArea" prefHeight="160" minHeight="120"
                           promptText="Fill in the partner records here..."
-                          style="-fx-control-inner-background: #FAF9F5; -fx-font-family: 'Consolas', 'Monospaced'; -fx-font-size: 13px;"/>
+                          style="-fx-control-inner-background: #F8FAFD; -fx-font-family: 'Consolas', 'Monospaced'; -fx-font-size: 13px;"/>
             </VBox>
 
             <HBox alignment="CENTER_RIGHT">
                 <Button text="Import Partner Data" onAction="#handleImport"
-                        style="-fx-background-color: #173D3B; -fx-text-fill: #F5F2E9; -fx-font-weight: bold; -fx-background-radius: 5; -fx-padding: 10 24 10 24; -fx-cursor: hand;"/>
+                        styleClass="primary-button"/>
             </HBox>
         </VBox>
 
         <!-- RESULTS -->
-        <VBox spacing="10"
-              style="-fx-background-color: white; -fx-background-radius: 8; -fx-border-color: #7B9C8C; -fx-border-width: 0 0 0 4; -fx-border-radius: 8;">
+        <VBox spacing="8"
+              style="-fx-background-color: white; -fx-background-radius: 10; -fx-border-color: #E3EAF2; -fx-border-radius: 10; -fx-effect: dropshadow(gaussian, rgba(28, 48, 75, 0.06), 10, 0, 0, 2);">
             <padding>
-                <Insets top="22" right="25" bottom="22" left="25"/>
+                <Insets top="18" right="22" bottom="18" left="22"/>
             </padding>
             <Label text="IMPORT RESULT"
-                   style="-fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: #B47A42;"/>
+                   style="-fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: #3778D4;"/>
             <Label fx:id="resultLabel" wrapText="true" minHeight="22"
-                   style="-fx-font-size: 13px; -fx-text-fill: #52645D;"/>
+                   style="-fx-font-size: 13px; -fx-text-fill: #53647B;"/>
 
             <TextArea fx:id="resultTextArea"
-                      prefHeight="120"
-                      minHeight="100"
+                      prefHeight="90"
+                      minHeight="70"
                       editable="false"
                       wrapText="true"
-                      style="-fx-control-inner-background: #FAF9F5;
+                      style="-fx-control-inner-background: #F8FAFD;
                  -fx-font-family: 'Consolas', 'Monospaced';
                  -fx-font-size: 13px;
-                 -fx-text-fill: #52645D;"/>
+                 -fx-text-fill: #53647B;"/>
 
         </VBox>
 
-        <VBox spacing="6" style="-fx-background-color: #EAE6D9; -fx-background-radius: 8;">
+        <VBox spacing="6" style="-fx-background-color: #E8F0FA; -fx-background-radius: 8;">
             <padding>
-                <Insets top="14" right="20" bottom="14" left="20"/>
+                <Insets top="12" right="18" bottom="12" left="18"/>
             </padding>
             <Label text="PLEASE NOTE"
-                   style="-fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: #B47A42;"/>
+                   style="-fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: #3778D4;"/>
             <Label text="A record that fails validation is kept with its reason. Fix the record and import it again; records that were already imported are skipped."
-                   wrapText="true" style="-fx-font-size: 11px; -fx-text-fill: #52645D;"/>
+                   wrapText="true" style="-fx-font-size: 11px; -fx-text-fill: #53647B;"/>
         </VBox>
     </VBox>
 </ScrollPane>

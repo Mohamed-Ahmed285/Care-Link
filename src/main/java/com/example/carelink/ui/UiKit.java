@@ -15,9 +15,11 @@ import java.util.function.Function;
 /** Small helpers so every screen has the same look and the same error handling. */
 public final class UiKit {
 
-    public static final String DARK = "#173D3B";
-    public static final String CREAM = "#F5F2E9";
-    public static final String AMBER = "#E5A15D";
+    public static final String NAVY = "#17263C";
+    public static final String BLUE = "#3778D4";
+    public static final String TEAL = "#5ED1BF";
+    public static final String LIGHT = "#F3F6FB";
+    public static final String MUTED = "#53647B";
 
     private UiKit() {
     }
@@ -25,55 +27,55 @@ public final class UiKit {
 
     public static ScrollPane page(String eyebrow, String title, String subtitle, Node... body) {
         Label eyebrowLabel = new Label(eyebrow);
-        eyebrowLabel.setStyle("-fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: " + AMBER + ";");
+        eyebrowLabel.setStyle("-fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: " + TEAL + ";");
         Label titleLabel = new Label(title);
-        titleLabel.setStyle("-fx-font-size: 28px; -fx-font-weight: bold; -fx-text-fill: " + CREAM + ";");
+        titleLabel.setStyle("-fx-font-size: 28px; -fx-font-weight: bold; -fx-text-fill: #FFFFFF;");
         Label subtitleLabel = new Label(subtitle);
         subtitleLabel.setWrapText(true);
-        subtitleLabel.setStyle("-fx-font-size: 13px; -fx-text-fill: #C3D5CE;");
-        VBox header = new VBox(10, eyebrowLabel, titleLabel, subtitleLabel);
-        header.setPadding(new Insets(24, 30, 24, 30));
-        header.setStyle("-fx-background-color: " + DARK + "; -fx-background-radius: 9;");
+        subtitleLabel.setStyle("-fx-font-size: 13px; -fx-text-fill: #D0D9E5;");
+        VBox header = new VBox(8, eyebrowLabel, titleLabel, subtitleLabel);
+        header.setPadding(new Insets(20, 24, 20, 24));
+        header.setStyle("-fx-background-color: linear-gradient(to right, #1B304B, #294C70); "
+                + "-fx-background-radius: 12;");
 
-        VBox content = new VBox(22, header);
+        VBox content = new VBox(16, header);
         content.getChildren().addAll(body);
-        content.setPadding(new Insets(32, 38, 35, 38));
-        content.setStyle("-fx-background-color: " + CREAM + ";");
+        content.setPadding(new Insets(20, 26, 20, 26));
+        content.setStyle("-fx-background-color: " + LIGHT + ";");
 
         ScrollPane scroll = new ScrollPane(content);
         scroll.setFitToWidth(true);
-        scroll.setStyle("-fx-background: " + CREAM + "; -fx-background-color: " + CREAM + ";");
+        scroll.setStyle("-fx-background: " + LIGHT + "; -fx-background-color: " + LIGHT + ";");
+        scroll.getStylesheets().add(UiKit.class.getResource(
+                "/com/example/carelink/carelink-theme.css").toExternalForm());
         return scroll;
     }
 
     public static VBox card(String heading, Node... children) {
         Label label = new Label(heading.toUpperCase());
-        label.setStyle("-fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: #B47A42;");
+        label.setStyle("-fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: " + BLUE + ";");
         VBox box = new VBox(12, label);
         box.getChildren().addAll(children);
-        box.setPadding(new Insets(20, 24, 20, 24));
-        box.setStyle("-fx-background-color: white; -fx-background-radius: 8; -fx-border-color: " + AMBER
-                + "; -fx-border-width: 0 0 0 4; -fx-border-radius: 8;");
+        box.setPadding(new Insets(18, 22, 18, 22));
+        box.setStyle("-fx-background-color: #FFFFFF; -fx-background-radius: 10; -fx-border-color: #E3EAF2; "
+                + "-fx-border-radius: 10; -fx-effect: dropshadow(gaussian, rgba(28, 48, 75, 0.06), 10, 0, 0, 2);");
         return box;
     }
 
     public static Button primary(String text) {
         Button button = new Button(text);
-        button.setStyle("-fx-background-color: " + DARK + "; -fx-text-fill: " + CREAM
-                + "; -fx-font-weight: bold; -fx-background-radius: 5; -fx-padding: 9 18 9 18; -fx-cursor: hand;");
+        button.getStyleClass().add("primary-button");
         return button;
     }
 
     public static Button secondary(String text) {
         Button button = new Button(text);
-        button.setStyle("-fx-background-color: #EAE6D9; -fx-text-fill: " + DARK
-                + "; -fx-font-weight: bold; -fx-background-radius: 5; -fx-padding: 9 18 9 18; -fx-cursor: hand;");
         return button;
     }
 
     public static Label fieldLabel(String text) {
         Label label = new Label(text.toUpperCase());
-        label.setStyle("-fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: #52645D;");
+        label.setStyle("-fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: " + MUTED + ";");
         return label;
     }
 
@@ -118,6 +120,8 @@ public final class UiKit {
         alert.setTitle(title);
         alert.setHeaderText(null);
         alert.setContentText(message);
+        alert.getDialogPane().getStylesheets().add(UiKit.class.getResource(
+                "/com/example/carelink/carelink-theme.css").toExternalForm());
         alert.showAndWait();
     }
 }

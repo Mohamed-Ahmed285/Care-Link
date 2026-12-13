@@ -2,11 +2,11 @@ package com.example.carelink.controller;
 import com.example.carelink.model.Account;
 import com.example.carelink.model.Role;
 import com.example.carelink.service.AccountService;
+import com.example.carelink.ui.UiKit;
 import com.example.carelink.ui.ViewLoader;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Scene;
-import javafx.scene.control.Alert;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
@@ -69,11 +69,7 @@ public class SignupController {
         try {
             Account account = new Account(fullName, email, password, role, phone == null || phone.isBlank() ? null : phone);
             accountService.createAccount(account);
-            Alert alert = new Alert(Alert.AlertType.INFORMATION);
-            alert.setTitle("Registration Successful");
-            alert.setHeaderText(null);
-            alert.setContentText("Your account has been created successfully!");
-            alert.showAndWait();
+            UiKit.info("Registration Successful", "Your account has been created successfully!");
             backToLogin();
 
         } catch (IllegalArgumentException e) {
@@ -101,7 +97,7 @@ public class SignupController {
     }
 
     private void showError(String message) {
-        messageLabel.setStyle("-fx-text-fill: #dc2626;");
+        messageLabel.setStyle("-fx-text-fill: #B34A3C;");
         messageLabel.setText(message);
     }
 }

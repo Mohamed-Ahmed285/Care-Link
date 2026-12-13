@@ -30,7 +30,7 @@ public class AvailabilityPanel extends VBox {
         this.account = account;
         this.service = service;
 
-        heading.setStyle("-fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: " + UiKit.DARK + ";");
+        heading.setStyle("-fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: " + UiKit.NAVY + ";");
         table.getColumns().addAll(
                 UiKit.<AvailabilitySlot>column("ID", 50, s -> String.valueOf(s.getAvailabilityId())),
                 UiKit.<AvailabilitySlot>column("Start", 150, AvailabilitySlot::getStartTime),

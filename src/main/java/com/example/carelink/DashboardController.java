@@ -25,13 +25,13 @@ import java.util.Set;
 public class DashboardController {
 
     private static final String NAV_STYLE =
-            "-fx-background-color: transparent; -fx-text-fill: #F5F2E9; -fx-font-size: 13px;"
-                    + "-fx-alignment: CENTER_LEFT; -fx-padding: 12 14 12 14; -fx-background-radius: 5;"
+            "-fx-background-color: transparent; -fx-text-fill: #D0D9E5; -fx-font-size: 12px;"
+                    + "-fx-alignment: CENTER_LEFT; -fx-padding: 9 12 9 12; -fx-background-radius: 7;"
                     + "-fx-cursor: hand;";
     private static final String NAV_SELECTED_STYLE =
-            "-fx-background-color: #254E49; -fx-text-fill: #E5A15D; -fx-font-size: 13px;"
-                    + "-fx-font-weight: bold; -fx-alignment: CENTER_LEFT; -fx-padding: 12 14 12 14;"
-                    + "-fx-background-radius: 5;";
+            "-fx-background-color: #294C70; -fx-text-fill: #72D9C6; -fx-font-size: 12px;"
+                    + "-fx-font-weight: bold; -fx-alignment: CENTER_LEFT; -fx-padding: 9 12 9 12;"
+                    + "-fx-background-radius: 7;";
 
     private static final String PARTNER_IMPORT_VIEW = "/com/example/carelink/partner-import-view.fxml";
 
