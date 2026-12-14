@@ -132,7 +132,9 @@ CREATE TABLE IF NOT EXISTS supply_items (
              unit             TEXT NOT NULL DEFAULT 'UNIT',
              description      TEXT,
              is_active        INTEGER NOT NULL DEFAULT 1
-             CHECK (is_active IN (0, 1))
+             CHECK (is_active IN (0, 1)),
+             requires_expiry  INTEGER NOT NULL DEFAULT 0
+             CHECK (requires_expiry IN (0, 1))
     );
 
 -- Each lot represents a separate batch of an item.

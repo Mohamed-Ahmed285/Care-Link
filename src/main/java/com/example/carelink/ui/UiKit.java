@@ -4,12 +4,19 @@ import javafx.geometry.Insets;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.Control;
+import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.layout.VBox;
+import javafx.scene.text.Text;
+import javafx.util.StringConverter;
 
 import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.function.Function;
 
 /** Small helpers so every screen has the same look and the same error handling. */
@@ -87,6 +94,42 @@ public final class UiKit {
         return column;
     }
 
+    /** Builds a table column whose cell text wraps cleanly onto multiple lines instead of truncating. */
+    public static <T> TableColumn<T, String> wrappedColumn(String title, double width, Function<T, String> value) {
+        TableColumn<T, String> column = column(title, width, value);
+        column.setCellFactory(col -> new TableCell<>() {
+            private final Text text = new Text();
+
+            {
+                text.wrappingWidthProperty().bind(col.widthProperty().subtract(16));
+                text.fillProperty().bind(textFillProperty());
+                setPrefHeight(Control.USE_COMPUTED_SIZE);
+            }
+
+            @Override
+            protected void updateItem(String item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setGraphic(null);
+                    setText(null);
+                } else {
+                    text.setText(item);
+                    setGraphic(text);
+                    setText(null);
+                }
+            }
+        });
+        return column;
+    }
+
+    /** Formats multi-item pledge notes onto separate lines for readable table display. */
+    public static String formatPledgeDisplay(String notes) {
+        if (notes == null || notes.isBlank()) {
+            return "";
+        }
+        return notes.replace("; ", "\n");
+    }
+
     /** Makes a table's columns share the available width instead of scrolling sideways. */
     public static void fit(javafx.scene.control.TableView<?> table) {
         table.setColumnResizePolicy(javafx.scene.control.TableView.CONSTRAINED_RESIZE_POLICY);
@@ -94,6 +137,51 @@ public final class UiKit {
 
     public static String yesNo(boolean value) {
         return value ? "Yes" : "No";
+    }
+
+    public static DatePicker datePicker(String prompt) {
+        DatePicker picker = new DatePicker();
+        picker.setPromptText(prompt);
+        picker.setEditable(true);
+        picker.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(LocalDate date) {
+                return date == null ? "" : date.toString();
+            }
+
+            @Override
+            public LocalDate fromString(String text) {
+                if (text == null || text.isBlank()) {
+                    return null;
+                }
+                try {
+                    return LocalDate.parse(text.trim());
+                } catch (DateTimeParseException e) {
+                    return null;
+                }
+            }
+        });
+        return picker;
+    }
+
+    public static String dateText(DatePicker picker) {
+        String text = picker.getEditor().getText();
+        if (text == null || text.isBlank()) {
+            picker.setValue(null);
+            return null;
+        }
+        try {
+            LocalDate parsed = LocalDate.parse(text.trim());
+            picker.setValue(parsed);
+            return parsed.toString();
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException("Invalid expiry date. Use yyyy-MM-dd.");
+        }
+    }
+
+    public static void clearDate(DatePicker picker) {
+        picker.setValue(null);
+        picker.getEditor().clear();
     }
 
     public static void info(String title, String message) {

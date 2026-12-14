@@ -20,8 +20,9 @@
                 <Insets top="22" right="18" bottom="20" left="20"/>
             </padding>
 
-            <Label text="carelink."
-                   style="-fx-font-size: 27px; -fx-font-weight: bold; -fx-text-fill: #F5F8FC;"/>
+            <Label onMouseClicked="#showHome"
+                   text="carelink."
+                   style="-fx-font-size: 27px; -fx-font-weight: bold; -fx-text-fill: #F5F8FC; -fx-cursor: hand;"/>
             <Label text="COMMUNITY RELIEF"
                    style="-fx-font-size: 9px; -fx-font-weight: bold; -fx-text-fill: #5ED1BF;"/>
 
@@ -32,6 +33,11 @@
             <VBox fx:id="navigationBox" fillWidth="true" spacing="6"/>
 
             <Region VBox.vgrow="ALWAYS"/>
+
+            <Button text="Log out"
+                    maxWidth="Infinity"
+                    onAction="#handleLogout"
+                    style="-fx-background-color: #294C70; -fx-text-fill: #F5F8FC; -fx-font-size: 12px; -fx-font-weight: bold; -fx-padding: 9 12 9 12; -fx-background-radius: 7; -fx-cursor: hand;"/>
 
             <VBox spacing="4"
                   style="-fx-border-color: #34445A; -fx-border-width: 1 0 0 0; -fx-padding: 14 0 0 0;">
@@ -82,8 +88,8 @@
                        style="-fx-font-size: 11px; -fx-text-fill: #738198;"/>
             </VBox>
 
-            <HBox spacing="12">
-                <VBox minHeight="88" prefHeight="88" spacing="7" HBox.hgrow="ALWAYS"
+            <HBox fx:id="cardsBox" spacing="12">
+                <VBox fx:id="card1" minHeight="88" prefHeight="88" minWidth="0" prefWidth="0" spacing="7" HBox.hgrow="ALWAYS"
                       style="-fx-background-color: #FFFFFF; -fx-background-radius: 10; -fx-border-color: #E3EAF2; -fx-border-radius: 10; -fx-effect: dropshadow(gaussian, rgba(28, 48, 75, 0.06), 10, 0, 0, 2);">
                     <padding>
                         <Insets top="12" right="14" bottom="12" left="14"/>
@@ -94,7 +100,7 @@
                            style="-fx-font-size: 11px; -fx-text-fill: #53647B;"/>
                 </VBox>
 
-                <VBox minHeight="88" prefHeight="88" spacing="7" HBox.hgrow="ALWAYS"
+                <VBox fx:id="card2" minHeight="88" prefHeight="88" minWidth="0" prefWidth="0" spacing="7" HBox.hgrow="ALWAYS"
                       style="-fx-background-color: #FFFFFF; -fx-background-radius: 10; -fx-border-color: #E3EAF2; -fx-border-radius: 10; -fx-effect: dropshadow(gaussian, rgba(28, 48, 75, 0.06), 10, 0, 0, 2);">
                     <padding>
                         <Insets top="12" right="14" bottom="12" left="14"/>
@@ -105,7 +111,7 @@
                            style="-fx-font-size: 11px; -fx-text-fill: #53647B;"/>
                 </VBox>
 
-                <VBox minHeight="88" prefHeight="88" spacing="7" HBox.hgrow="ALWAYS"
+                <VBox fx:id="card3" minHeight="88" prefHeight="88" minWidth="0" prefWidth="0" spacing="7" HBox.hgrow="ALWAYS"
                       style="-fx-background-color: #FFFFFF; -fx-background-radius: 10; -fx-border-color: #E3EAF2; -fx-border-radius: 10; -fx-effect: dropshadow(gaussian, rgba(28, 48, 75, 0.06), 10, 0, 0, 2);">
                     <padding>
                         <Insets top="12" right="14" bottom="12" left="14"/>

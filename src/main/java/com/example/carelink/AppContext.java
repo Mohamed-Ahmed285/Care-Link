@@ -4,18 +4,26 @@ import com.example.carelink.controller.LoginController;
 import com.example.carelink.controller.PartnerImportController;
 import com.example.carelink.controller.SignupController;
 import com.example.carelink.dao.AccountDAO;
+import com.example.carelink.dao.AidKitDAO;
 import com.example.carelink.dao.AvailabilityDAO;
+import com.example.carelink.dao.DonationDAO;
 import com.example.carelink.dao.MockFeedDAO;
 import com.example.carelink.dao.PartnerDAO;
 import com.example.carelink.dao.PartnerImportDAO;
 import com.example.carelink.dao.PermissionDAO;
+import com.example.carelink.dao.ReportDAO;
+import com.example.carelink.dao.StockLotDAO;
+import com.example.carelink.dao.SupplyItemDAO;
 import com.example.carelink.dao.VolunteerDAO;
 import com.example.carelink.service.AccountService;
+import com.example.carelink.service.AidKitService;
 import com.example.carelink.service.AvailabilityService;
+import com.example.carelink.service.InventoryService;
 import com.example.carelink.service.JdbcRequestIntakeGateway;
 import com.example.carelink.service.PartnerImportService;
 import com.example.carelink.service.PartnerService;
 import com.example.carelink.service.PermissionService;
+import com.example.carelink.service.ReportService;
 import com.example.carelink.service.RequestIntakeGateway;
 import com.example.carelink.service.VolunteerService;
 import com.example.carelink.ui.PageFactory;
@@ -30,6 +38,9 @@ public final class AppContext {
     private final VolunteerService volunteerService;
     private final AvailabilityService availabilityService;
     private final PartnerImportService partnerImportService;
+    private final InventoryService inventoryService;
+    private final AidKitService aidKitService;
+    private final ReportService reportService;
     private final PageFactory pageFactory;
     private final ViewLoader viewLoader;
 
@@ -40,6 +51,11 @@ public final class AppContext {
         AvailabilityDAO availabilityDAO = new AvailabilityDAO();
         PartnerDAO partnerDAO = new PartnerDAO();
         PartnerImportDAO partnerImportDAO = new PartnerImportDAO();
+        SupplyItemDAO supplyItemDAO = new SupplyItemDAO();
+        DonationDAO donationDAO = new DonationDAO();
+        StockLotDAO stockLotDAO = new StockLotDAO();
+        AidKitDAO aidKitDAO = new AidKitDAO();
+        ReportDAO reportDAO = new ReportDAO();
         RequestIntakeGateway intakeGateway = new JdbcRequestIntakeGateway();
         mockFeedDAO = new MockFeedDAO();
 
@@ -49,9 +65,12 @@ public final class AppContext {
         volunteerService = new VolunteerService(volunteerDAO, accountDAO);
         availabilityService = new AvailabilityService(availabilityDAO, volunteerDAO, permissionService);
         partnerImportService = new PartnerImportService(partnerDAO, partnerImportDAO, intakeGateway, permissionService);
+        inventoryService = new InventoryService(supplyItemDAO, stockLotDAO, donationDAO, partnerDAO, accountDAO);
+        aidKitService = new AidKitService(aidKitDAO, supplyItemDAO, inventoryService);
+        reportService = new ReportService(reportDAO);
 
         pageFactory = new PageFactory(accountService, permissionService, partnerService,
-                volunteerService, availabilityService);
+                volunteerService, availabilityService, inventoryService, aidKitService, reportService);
         viewLoader = new ViewLoader(this::createController);
     }
 
@@ -61,6 +80,9 @@ public final class AppContext {
     public VolunteerService volunteerService() { return volunteerService; }
     public AvailabilityService availabilityService() { return availabilityService; }
     public PartnerImportService partnerImportService() { return partnerImportService; }
+    public InventoryService inventoryService() { return inventoryService; }
+    public AidKitService aidKitService() { return aidKitService; }
+    public ReportService reportService() { return reportService; }
     public MockFeedDAO mockFeedDAO() { return mockFeedDAO; }
     public ViewLoader viewLoader() { return viewLoader; }
 
@@ -75,7 +97,8 @@ public final class AppContext {
             return new PartnerImportController(partnerImportService, mockFeedDAO);
         }
         if (type == DashboardController.class) {
-            return new DashboardController(permissionService, pageFactory, viewLoader);
+            return new DashboardController(permissionService, inventoryService, aidKitService,
+                    reportService, pageFactory, viewLoader);
         }
         throw new IllegalArgumentException("No controller is registered for " + type.getName());
     }

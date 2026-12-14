@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
@@ -14,9 +15,34 @@ public class DatabaseInitializer {
     public static void initialize() {
         try (Connection connection = DatabaseConnection.getInstance().getConnection()) {
             runScript(connection, "/database/schema.sql");
+            ensureSupplyItemsRequiresExpiryColumn(connection);
             runScript(connection, "/database/seed.sql");
         } catch (SQLException | IOException e) {
             throw new IllegalStateException("Database initialization failed: " + e.getMessage(), e);
+        }
+    }
+
+    private static void ensureSupplyItemsRequiresExpiryColumn(Connection connection) throws SQLException {
+        boolean hasColumn = false;
+        try (Statement statement = connection.createStatement();
+             ResultSet result = statement.executeQuery("PRAGMA table_info(supply_items)")) {
+            while (result.next()) {
+                if ("requires_expiry".equalsIgnoreCase(result.getString("name"))) {
+                    hasColumn = true;
+                    break;
+                }
+            }
+        }
+        if (!hasColumn) {
+            try (Statement statement = connection.createStatement()) {
+                statement.execute("ALTER TABLE supply_items ADD COLUMN requires_expiry "
+                        + "INTEGER NOT NULL DEFAULT 0 CHECK (requires_expiry IN (0, 1))");
+                statement.execute("""
+                        UPDATE supply_items
+                        SET requires_expiry = 1
+                        WHERE item_name IN ('Chilled Chicken', 'Milk', 'Rice', 'Toothpaste', 'Hand Sanitizer')
+                        """);
+            }
         }
     }
 
