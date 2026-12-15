@@ -231,7 +231,8 @@ public class DashboardController {
         try {
             Set<Permission> permissions = permissionService.getPermissions(currentAccount);
             addIf(pages, permissions.contains(Permission.INTAKE), RoleDashboards.PAGE_IMPORT);
-            addIf(pages, permissions.contains(Permission.REVIEW), RoleDashboards.PAGE_REQUESTS);
+            addIf(pages, permissions.contains(Permission.INTAKE) || permissions.contains(Permission.REVIEW),
+                    RoleDashboards.PAGE_REQUESTS);
             addIf(pages, permissions.contains(Permission.DISPATCH), RoleDashboards.PAGE_DELIVERIES);
         } catch (SQLException e) {
             e.printStackTrace();

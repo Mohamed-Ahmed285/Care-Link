@@ -83,10 +83,15 @@ public class PartnerDAO {
     }
 
     public Optional<PartnerOrganization> getPartnerById(int id) throws SQLException {
+        try (Connection connection = DatabaseConnection.getInstance().getConnection()) {
+            return getPartnerById(connection, id);
+        }
+    }
+
+    public Optional<PartnerOrganization> getPartnerById(Connection connection, int id) throws SQLException {
         String sql = "SELECT * FROM partners WHERE partner_id = ?";
 
-        try (Connection connection = DatabaseConnection.getInstance().getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
 
             statement.setInt(1, id);
 

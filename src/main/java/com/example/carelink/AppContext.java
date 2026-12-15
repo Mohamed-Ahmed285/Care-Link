@@ -5,6 +5,7 @@ import com.example.carelink.controller.PartnerImportController;
 import com.example.carelink.controller.SignupController;
 import com.example.carelink.dao.AccountDAO;
 import com.example.carelink.dao.AidKitDAO;
+import com.example.carelink.dao.AssistanceRequestDAO;
 import com.example.carelink.dao.AvailabilityDAO;
 import com.example.carelink.dao.DonationDAO;
 import com.example.carelink.dao.MockFeedDAO;
@@ -17,6 +18,8 @@ import com.example.carelink.dao.SupplyItemDAO;
 import com.example.carelink.dao.VolunteerDAO;
 import com.example.carelink.service.AccountService;
 import com.example.carelink.service.AidKitService;
+import com.example.carelink.service.AllocationPlanner;
+import com.example.carelink.service.AssistanceRequestService;
 import com.example.carelink.service.AvailabilityService;
 import com.example.carelink.service.InventoryService;
 import com.example.carelink.service.JdbcRequestIntakeGateway;
@@ -41,6 +44,8 @@ public final class AppContext {
     private final InventoryService inventoryService;
     private final AidKitService aidKitService;
     private final ReportService reportService;
+    private final AssistanceRequestService requestService;
+    private final AllocationPlanner allocationPlanner;
     private final PageFactory pageFactory;
     private final ViewLoader viewLoader;
 
@@ -68,9 +73,13 @@ public final class AppContext {
         inventoryService = new InventoryService(supplyItemDAO, stockLotDAO, donationDAO, partnerDAO, accountDAO);
         aidKitService = new AidKitService(aidKitDAO, supplyItemDAO, inventoryService);
         reportService = new ReportService(reportDAO);
+        requestService = new AssistanceRequestService(
+                new AssistanceRequestDAO(), partnerDAO, supplyItemDAO, permissionService);
+        allocationPlanner = new AllocationPlanner(requestService, stockLotDAO);
 
         pageFactory = new PageFactory(accountService, permissionService, partnerService,
-                volunteerService, availabilityService, inventoryService, aidKitService, reportService);
+                volunteerService, availabilityService, inventoryService, aidKitService, reportService,
+                requestService, allocationPlanner);
         viewLoader = new ViewLoader(this::createController);
     }
 
@@ -83,6 +92,8 @@ public final class AppContext {
     public InventoryService inventoryService() { return inventoryService; }
     public AidKitService aidKitService() { return aidKitService; }
     public ReportService reportService() { return reportService; }
+    public AssistanceRequestService requestService() { return requestService; }
+    public AllocationPlanner allocationPlanner() { return allocationPlanner; }
     public MockFeedDAO mockFeedDAO() { return mockFeedDAO; }
     public ViewLoader viewLoader() { return viewLoader; }
 
