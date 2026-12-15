@@ -12,6 +12,7 @@ import com.example.carelink.service.AllocationPlanner;
 import com.example.carelink.service.AssistanceRequestService;
 import com.example.carelink.service.PermissionService;
 import javafx.collections.FXCollections;
+import javafx.event.ActionEvent;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
@@ -152,15 +153,23 @@ public class RequestsPage {
         TextInputDialog dialog = new TextInputDialog();
         dialog.setTitle("Reject request #" + request.id());
         dialog.setHeaderText("Enter the rejection reason");
-        dialog.showAndWait().ifPresent(reason -> {
+        Node confirm = dialog.getDialogPane().lookupButton(ButtonType.OK);
+        confirm.addEventFilter(ActionEvent.ACTION, event -> {
             try {
-                requests.reject(account, request.id(), reason);
+                requests.reject(account, request.id(), dialog.getEditor().getText());
                 status.setText("Request #" + request.id() + " rejected.");
-                refresh();
             } catch (SQLException | RuntimeException ex) {
+                event.consume();
                 UiKit.error(ex);
             }
         });
+        if (dialog.showAndWait().isPresent()) {
+            try {
+                refresh();
+            } catch (SQLException ex) {
+                UiKit.error(ex);
+            }
+        }
     }
 
     private void addItem(AssistanceRequest request) {
@@ -168,11 +177,19 @@ public class RequestsPage {
             ComboBox<SupplyItem> item = catalog();
             Spinner<Integer> count = quantity();
             Dialog<ButtonType> dialog = dialog("Add request item", new VBox(8, item, count));
-            if (dialog.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK) {
-                if (item.getValue() == null) {
-                    throw new IllegalArgumentException("Select a supply item.");
+            Node confirm = dialog.getDialogPane().lookupButton(ButtonType.OK);
+            confirm.addEventFilter(ActionEvent.ACTION, event -> {
+                try {
+                    if (item.getValue() == null) {
+                        throw new IllegalArgumentException("Select a supply item.");
+                    }
+                    requests.addItem(account, request.id(), item.getValue().getItemId(), readQuantity(count));
+                } catch (SQLException | RuntimeException ex) {
+                    event.consume();
+                    UiKit.error(ex);
                 }
-                requests.addItem(account, request.id(), item.getValue().getItemId(), readQuantity(count));
+            });
+            if (dialog.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK) {
                 refresh();
             }
         } catch (SQLException | RuntimeException ex) {
@@ -246,7 +263,7 @@ public class RequestsPage {
             Dialog<ButtonType> dialog = dialog("New assistance request", form);
             Node submit = dialog.getDialogPane().lookupButton(ButtonType.OK);
             ((Button) submit).setText("Submit request");
-            submit.addEventFilter(javafx.event.ActionEvent.ACTION, event -> {
+            submit.addEventFilter(ActionEvent.ACTION, event -> {
                 try {
                     Integer partnerId = partner.getValue() == null ? null : partner.getValue().getPartnerId();
                     int id = requests.submit(account, requester.getText(), phone.getText(), address.getText(),
