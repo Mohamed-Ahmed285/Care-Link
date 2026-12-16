@@ -45,8 +45,11 @@ public class RequestsPage {
     private final PermissionService permissions;
     private final TableView<AssistanceRequest> table = new TableView<>();
     private final ComboBox<AllocationPolicy> policySelector = new ComboBox<>();
+    private final Button applyButton = UiKit.primary("Apply plan");
     private final Label details = new Label("Select a request to see its details.");
     private final Label status = new Label();
+    private AllocationPlan previewedPlan;
+    private AllocationPolicy previewedPolicy;
 
     public RequestsPage(Account account, AssistanceRequestService requests,
                         AllocationService allocations, PermissionService permissions) {
@@ -102,6 +105,9 @@ public class RequestsPage {
             }
         });
         policySelector.getSelectionModel().selectFirst();
+        policySelector.valueProperty().addListener((obs, oldPolicy, newPolicy) -> clearPreview());
+        applyButton.setDisable(true);
+        applyButton.setOnAction(event -> applyPreview());
         details.setWrapText(true);
         table.getSelectionModel().selectedItemProperty().addListener((obs, old, request) -> {
             boolean reviewable = request != null && request.status().canReview();
@@ -118,7 +124,8 @@ public class RequestsPage {
         addItem.setOnAction(event -> addItem(table.getSelectionModel().getSelectedItem()));
         preview.setOnAction(event -> preview());
         return UiKit.card("Request review", table, details,
-                new FlowPane(8, 8, approve, reject, addItem, new Label("Allocation policy"), policySelector, preview));
+                new FlowPane(8, 8, approve, reject, addItem, new Label("Allocation policy"), policySelector,
+                        preview, applyButton));
     }
 
     private void refresh() throws SQLException {
@@ -336,12 +343,16 @@ public class RequestsPage {
     }
 
     private void preview() {
+        clearPreview();
         try {
             AllocationPolicy policy = policySelector.getValue();
             if (policy == null) {
                 throw new IllegalStateException("Select an allocation policy.");
             }
             AllocationPlan plan = allocations.preview(account, policy);
+            previewedPlan = plan;
+            previewedPolicy = policy;
+            applyButton.setDisable(plan.lines().isEmpty());
             StringBuilder text = new StringBuilder(policy.name()).append(" lot allocations\n");
             if (plan.lines().isEmpty()) {
                 text.append("No stock allocated.\n");
@@ -368,6 +379,38 @@ public class RequestsPage {
         } catch (SQLException | RuntimeException ex) {
             UiKit.error(ex);
         }
+    }
+
+    private void applyPreview() {
+        if (previewedPlan == null || previewedPolicy == null) {
+            applyButton.setDisable(true);
+            return;
+        }
+        try {
+            allocations.apply(account, previewedPlan, previewedPolicy);
+            clearPreview();
+            status.setText("Allocation plan applied. Stock has been reserved.");
+            try {
+                refresh();
+            } catch (SQLException ex) {
+                UiKit.error(ex);
+            }
+        } catch (SQLException | RuntimeException ex) {
+            clearPreview();
+            if (ex instanceof AllocationService.StalePlanException) {
+                status.setText("Stock or request demand changed. Showing an updated preview.");
+                preview();
+            } else {
+                status.setText("Plan was not applied. Refresh the preview and try again.");
+                UiKit.error(ex);
+            }
+        }
+    }
+
+    private void clearPreview() {
+        previewedPlan = null;
+        previewedPolicy = null;
+        applyButton.setDisable(true);
     }
 
     private String describeLine(RequestLine line, int quantity) {
