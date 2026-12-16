@@ -6,6 +6,7 @@ import com.example.carelink.dao.StockLotDAO;
 import com.example.carelink.database.DatabaseConnection;
 import com.example.carelink.model.Account;
 import com.example.carelink.model.AllocationPlan;
+import com.example.carelink.model.AllocationReservationView;
 import com.example.carelink.model.AssistanceRequest;
 import com.example.carelink.model.Permission;
 import com.example.carelink.model.RequestLine;
@@ -58,6 +59,16 @@ public class AllocationService {
                 .flatMap(List::stream)
                 .toList();
         return planner.plan(demand, selected);
+    }
+
+    public Map<Integer, Integer> getCommittedQuantities(Account account) throws SQLException {
+        permissions.requirePermission(account, Permission.REVIEW, "Review permission is required.");
+        return allocationDAO.getReservedOrConsumedByRequestItem();
+    }
+
+    public List<AllocationReservationView> getAppliedAllocations(Account account) throws SQLException {
+        permissions.requirePermission(account, Permission.REVIEW, "Review permission is required.");
+        return allocationDAO.listAppliedAllocations();
     }
 
     /**

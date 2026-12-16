@@ -163,3 +163,34 @@
 .separator .line {
     -fx-border-color: #DCE5F0;
 }
+
+.workspace-tab-bar {
+    -fx-border-color: transparent transparent #D7E1ED transparent;
+    -fx-border-width: 0 0 1.5 0;
+    -fx-padding: 0 0 0 0;
+}
+
+.workspace-tab {
+    -fx-background-color: transparent;
+    -fx-text-fill: #53647B;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-padding: 10 16 9 16;
+    -fx-background-radius: 7 7 0 0;
+    -fx-border-color: transparent transparent transparent transparent;
+    -fx-border-width: 0 0 3 0;
+    -fx-cursor: hand;
+}
+
+.workspace-tab:hover {
+    -fx-background-color: #EBF1F9;
+    -fx-text-fill: #17263C;
+}
+
+.workspace-tab:selected {
+    -fx-background-color: #FFFFFF;
+    -fx-text-fill: #3778D4;
+    -fx-border-color: #E3EAF2 #E3EAF2 #3778D4 #E3EAF2;
+    -fx-border-width: 1 1 3 1;
+    -fx-border-radius: 7 7 0 0;
+}
