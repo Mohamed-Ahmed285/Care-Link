@@ -2,6 +2,7 @@ package com.example.carelink.ui;
 
 import com.example.carelink.model.Account;
 import com.example.carelink.model.AllocationPlan;
+import com.example.carelink.model.AllocationReservationView;
 import com.example.carelink.model.AssistanceRequest;
 import com.example.carelink.model.PartnerOrganization;
 import com.example.carelink.model.Permission;
@@ -16,6 +17,8 @@ import com.example.carelink.service.PermissionService;
 import com.example.carelink.service.UrgencyFirstAllocation;
 import javafx.collections.FXCollections;
 import javafx.event.ActionEvent;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
@@ -29,24 +32,54 @@ import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TextInputDialog;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
+/** Coordinator workspace for request review, policy allocation previews, and reserved lot tracking. */
 public class RequestsPage {
+
     private final Account account;
     private final AssistanceRequestService requests;
     private final AllocationService allocations;
     private final PermissionService permissions;
-    private final TableView<AssistanceRequest> table = new TableView<>();
+
+    private final TableView<AssistanceRequest> reviewTable = new TableView<>();
+    private final TableView<AllocationCandidateRow> readyTable = new TableView<>();
+    private final TableView<AllocationPlan.Line> previewLinesTable = new TableView<>();
+    private final TableView<AllocationPlan.UnmetNeed> unmetTable = new TableView<>();
+    private final TableView<AllocationReservationView> reservedTable = new TableView<>();
+    private final TableView<GroupedReservedRequestRow> groupedReservedTable = new TableView<>();
+    private final TableView<AllocationReservationView> groupedLotDetailTable = new TableView<>();
+    private final CheckBox groupByRequestCheck = new CheckBox("Group by request");
+
     private final ComboBox<AllocationPolicy> policySelector = new ComboBox<>();
-    private final Label details = new Label("Select a request to see its details.");
+    private final Button applyButton = UiKit.primary("Apply plan");
+    private final Label reviewDetails = new Label("Select a request to see its details.");
+    private final Label readyDetails = new Label("Select an approved request to see delivery & partner details.");
+    private final Label previewSummary = new Label("Select an allocation policy and click Preview selected policy.");
+    private final Label reservedSummary = new Label("No applied allocation plans yet.");
+    private final Label groupedDetailHeader = new Label("Select a request above to inspect its individual lot reservations.");
     private final Label status = new Label();
+
+    private final ToggleButton reviewTabBtn = tabButton("Pending & Review (0)");
+    private final ToggleButton allocateTabBtn = tabButton("Approved & Allocation (0)");
+    private final ToggleButton reservedTabBtn = tabButton("Planned & Reserved (0)");
+
+    private AllocationPlan previewedPlan;
+    private AllocationPolicy previewedPolicy;
 
     public RequestsPage(Account account, AssistanceRequestService requests,
                         AllocationService allocations, PermissionService permissions) {
@@ -57,38 +90,159 @@ public class RequestsPage {
     }
 
     public Node build() {
-        VBox content = new VBox(12);
+        VBox body = new VBox(14);
+        status.setWrapText(true);
+        status.setStyle("-fx-text-fill: " + UiKit.NAVY + "; -fx-font-weight: bold;");
+
         try {
-            if (permissions.hasPermission(account, Permission.INTAKE)) {
+            boolean canIntake = permissions.hasPermission(account, Permission.INTAKE);
+            boolean canReview = permissions.hasPermission(account, Permission.REVIEW);
+
+            HBox actions = new HBox(8);
+            actions.setAlignment(Pos.CENTER_RIGHT);
+            if (canReview) {
+                Button refreshBtn = UiKit.secondary("Refresh");
+                refreshBtn.setOnAction(event -> refreshQuietly());
+                actions.getChildren().add(refreshBtn);
+            }
+            if (canIntake) {
                 Button submit = UiKit.primary("New request");
                 submit.setOnAction(event -> openIntake());
-                content.getChildren().add(submit);
+                actions.getChildren().add(submit);
             }
-            if (permissions.hasPermission(account, Permission.REVIEW)) {
-                content.getChildren().add(reviewPanel());
+
+            if (canReview) {
+                body.getChildren().add(buildReviewWorkspace(actions));
                 refresh();
+            } else if (canIntake) {
+                actions.setAlignment(Pos.CENTER_LEFT);
+                body.getChildren().add(actions);
+            } else {
+                body.getChildren().add(UiKit.card("Access",
+                        new Label("You do not have permission to submit or review assistance requests.")));
             }
         } catch (SQLException ex) {
             status.setText(ex.getMessage());
         }
-        status.setWrapText(true);
-        return UiKit.page("COORDINATION", "Assistance Requests", "Submit and review requests.", content, status);
+
+        body.getChildren().add(status);
+        return UiKit.page("COORDINATION", "Assistance Requests & Allocation",
+                "Review incoming requests, compare allocation policies on approved demand, and track reserved lots.",
+                body);
     }
 
-    private Node reviewPanel() {
-        table.getColumns().add(UiKit.column("ID", 55, request -> String.valueOf(request.id())));
-        table.getColumns().add(UiKit.column("Requester", 175, AssistanceRequest::requester));
-        table.getColumns().add(UiKit.column("Type", 100, request -> request.type().name()));
-        table.getColumns().add(UiKit.column("Urgency", 80, request -> String.valueOf(request.urgency())));
-        table.getColumns().add(UiKit.column("Status", 145, request -> request.status().name()));
-        table.setPlaceholder(new Label("No requests have been submitted."));
-        table.setPrefHeight(285);
-        UiKit.fit(table);
+    private Node buildReviewWorkspace(HBox rightActions) {
+        Node reviewPanel = buildPendingReviewPanel();
+        Node allocationPanel = buildAllocationPanel();
+        Node reservedPanel = buildReservedPanel();
+
+        ToggleGroup tabGroup = new ToggleGroup();
+        reviewTabBtn.setToggleGroup(tabGroup);
+        allocateTabBtn.setToggleGroup(tabGroup);
+        reservedTabBtn.setToggleGroup(tabGroup);
+
+        HBox tabs = new HBox(4, reviewTabBtn, allocateTabBtn, reservedTabBtn);
+        tabs.setAlignment(Pos.BOTTOM_LEFT);
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        rightActions.setPadding(new Insets(0, 0, 6, 0));
+
+        HBox tabBar = new HBox(12, tabs, spacer, rightActions);
+        tabBar.getStyleClass().add("workspace-tab-bar");
+        tabBar.setAlignment(Pos.BOTTOM_LEFT);
+
+        VBox panelContainer = new VBox(12);
+        Map<ToggleButton, Node> panels = Map.of(
+                reviewTabBtn, reviewPanel,
+                allocateTabBtn, allocationPanel,
+                reservedTabBtn, reservedPanel
+        );
+
+        tabGroup.selectedToggleProperty().addListener((obs, oldToggle, newToggle) -> {
+            if (newToggle == null) {
+                if (oldToggle != null) {
+                    oldToggle.setSelected(true);
+                }
+                return;
+            }
+            Node selectedPanel = panels.get(newToggle);
+            if (selectedPanel != null) {
+                panelContainer.getChildren().setAll(selectedPanel);
+            }
+        });
+
+        reviewTabBtn.setSelected(true);
+        return new VBox(12, tabBar, panelContainer);
+    }
+
+    private static ToggleButton tabButton(String text) {
+        ToggleButton button = new ToggleButton(text);
+        button.getStyleClass().add("workspace-tab");
+        return button;
+    }
+
+    private Node buildPendingReviewPanel() {
+        reviewTable.getColumns().setAll(
+                UiKit.column("Req #", 55, r -> String.valueOf(r.id())),
+                UiKit.column("Requester", 150, AssistanceRequest::requester),
+                UiKit.column("Partner", 135, r -> r.partnerName() == null ? "Direct" : r.partnerName()),
+                UiKit.column("Type", 85, r -> r.type().name()),
+                UiKit.column("Urgency", 70, r -> String.valueOf(r.urgency())),
+                UiKit.wrappedColumn("Items & Qty", 200, this::formatItemsSummary),
+                UiKit.column("Status", 120, r -> r.status().name())
+        );
+        reviewTable.setPlaceholder(new Label("No pending or rejected requests awaiting review."));
+        reviewTable.setPrefHeight(260);
+        UiKit.fit(reviewTable);
 
         Button approve = UiKit.primary("Verify and approve");
         Button reject = UiKit.secondary("Reject");
         Button addItem = UiKit.secondary("Add request item");
-        Button preview = UiKit.secondary("Preview selected policy");
+        approve.setDisable(true);
+        reject.setDisable(true);
+        addItem.setDisable(true);
+
+        reviewDetails.setWrapText(true);
+        reviewTable.getSelectionModel().selectedItemProperty().addListener((obs, old, request) -> {
+            boolean reviewable = request != null && request.status().canReview();
+            approve.setDisable(!reviewable);
+            reject.setDisable(!reviewable);
+            addItem.setDisable(!reviewable);
+            reviewDetails.setText(request == null ? "Select a request to see its details." : describe(request));
+        });
+
+        approve.setOnAction(event -> approve(reviewTable.getSelectionModel().getSelectedItem()));
+        reject.setOnAction(event -> reject(reviewTable.getSelectionModel().getSelectedItem()));
+        addItem.setOnAction(event -> addItem(reviewTable.getSelectionModel().getSelectedItem()));
+
+        return UiKit.card("Requests awaiting verification & review",
+                reviewTable,
+                reviewDetails,
+                new FlowPane(8, 8, approve, reject, addItem));
+    }
+
+    private Node buildAllocationPanel() {
+        readyTable.getColumns().setAll(
+                UiKit.column("Req #", 55, r -> String.valueOf(r.request().id())),
+                UiKit.column("Requester", 135, r -> r.request().requester()),
+                UiKit.column("Urgency", 65, r -> String.valueOf(r.request().urgency())),
+                UiKit.wrappedColumn("Items (Req / Res / Left)", 235, AllocationCandidateRow::itemsBreakdown),
+                UiKit.column("Requested", 80, r -> String.valueOf(r.requestedTotal())),
+                UiKit.column("Reserved", 80, r -> String.valueOf(r.reservedTotal())),
+                UiKit.column("Remaining", 80, r -> String.valueOf(r.remainingTotal())),
+                UiKit.column("Status", 115, r -> r.request().status().name())
+        );
+        readyTable.setPlaceholder(new Label("All approved requests are already fully reserved."));
+        readyTable.setPrefHeight(220);
+        UiKit.fit(readyTable);
+
+        readyDetails.setWrapText(true);
+        readyTable.getSelectionModel().selectedItemProperty().addListener((obs, old, row) ->
+                readyDetails.setText(row == null
+                        ? "Select an approved request to see delivery & partner details."
+                        : describe(row.request())));
+
         policySelector.getItems().setAll(new FifoAllocation(), new UrgencyFirstAllocation());
         policySelector.setConverter(new StringConverter<>() {
             @Override
@@ -102,33 +256,222 @@ public class RequestsPage {
             }
         });
         policySelector.getSelectionModel().selectFirst();
-        details.setWrapText(true);
-        table.getSelectionModel().selectedItemProperty().addListener((obs, old, request) -> {
-            boolean reviewable = request != null && request.status().canReview();
-            approve.setDisable(!reviewable);
-            reject.setDisable(!reviewable);
-            addItem.setDisable(!reviewable);
-            details.setText(request == null ? "Select a request to see its details." : describe(request));
-        });
-        approve.setDisable(true);
-        reject.setDisable(true);
-        addItem.setDisable(true);
-        approve.setOnAction(event -> approve(table.getSelectionModel().getSelectedItem()));
-        reject.setOnAction(event -> reject(table.getSelectionModel().getSelectedItem()));
-        addItem.setOnAction(event -> addItem(table.getSelectionModel().getSelectedItem()));
-        preview.setOnAction(event -> preview());
-        return UiKit.card("Request review", table, details,
-                new FlowPane(8, 8, approve, reject, addItem, new Label("Allocation policy"), policySelector, preview));
+        policySelector.valueProperty().addListener((obs, oldPolicy, newPolicy) -> clearPreview());
+
+        Button previewBtn = UiKit.secondary("Preview selected policy");
+        previewBtn.setOnAction(event -> preview());
+        applyButton.setDisable(true);
+        applyButton.setOnAction(event -> applyPreview());
+
+        previewSummary.setWrapText(true);
+        previewSummary.setStyle("-fx-text-fill: " + UiKit.NAVY + "; -fx-font-weight: bold;");
+
+        previewLinesTable.getColumns().setAll(
+                UiKit.column("Req #", 55, l -> String.valueOf(l.requestLine().requestId())),
+                UiKit.column("Item", 150, l -> l.requestLine().itemName()),
+                UiKit.column("Alloc Qty", 75, l -> String.valueOf(l.quantity())),
+                UiKit.column("Lot #", 60, l -> String.valueOf(l.lotId())),
+                UiKit.column("Lot Expiry", 100, l -> l.expiryDate() == null ? "No expiry" : l.expiryDate())
+        );
+        previewLinesTable.setPlaceholder(new Label("Run a policy preview to see lot assignments."));
+        previewLinesTable.setPrefHeight(190);
+        UiKit.fit(previewLinesTable);
+
+        unmetTable.getColumns().setAll(
+                UiKit.column("Req #", 55, u -> String.valueOf(u.requestLine().requestId())),
+                UiKit.column("Item", 140, u -> u.requestLine().itemName()),
+                UiKit.column("Unmet Qty", 80, u -> String.valueOf(u.quantity()))
+        );
+        unmetTable.setPlaceholder(new Label("No unmet demand in current preview."));
+        unmetTable.setPrefHeight(190);
+        UiKit.fit(unmetTable);
+
+        VBox linesBox = new VBox(6, UiKit.fieldLabel("Planned lot allocations (FEFO)"), previewLinesTable);
+        VBox unmetBox = new VBox(6, UiKit.fieldLabel("Unmet demand"), unmetTable);
+        HBox.setHgrow(linesBox, Priority.ALWAYS);
+        HBox.setHgrow(unmetBox, Priority.ALWAYS);
+        linesBox.setPrefWidth(460);
+        unmetBox.setPrefWidth(280);
+        HBox previewTables = new HBox(12, linesBox, unmetBox);
+
+        return new VBox(12,
+                UiKit.card("Approved queue needing stock", readyTable, readyDetails),
+                UiKit.card("Allocation policy preview & reservation",
+                        new FlowPane(8, 8, new Label("Allocation policy"), policySelector, previewBtn, applyButton),
+                        previewSummary,
+                        previewTables));
+    }
+
+    private Node buildReservedPanel() {
+        reservedSummary.setWrapText(true);
+        reservedSummary.setStyle("-fx-text-fill: " + UiKit.NAVY + "; -fx-font-weight: bold;");
+        groupedDetailHeader.setWrapText(true);
+        groupedDetailHeader.setStyle("-fx-text-fill: " + UiKit.MUTED + "; -fx-font-weight: bold;");
+
+        groupByRequestCheck.setSelected(true);
+
+        groupedReservedTable.getColumns().setAll(
+                UiKit.column("Req #", 55, r -> String.valueOf(r.requestId())),
+                UiKit.column("Requester", 130, GroupedReservedRequestRow::requesterName),
+                UiKit.column("Urgency", 65, r -> String.valueOf(r.urgency())),
+                UiKit.column("Policies", 110, GroupedReservedRequestRow::policies),
+                UiKit.wrappedColumn("Items & Lots Used", 275, GroupedReservedRequestRow::itemsSummary),
+                UiKit.column("Requested", 75, r -> String.valueOf(r.totalRequested())),
+                UiKit.column("Reserved", 75, r -> String.valueOf(r.totalReserved())),
+                UiKit.column("Delivery", 110, GroupedReservedRequestRow::deliveryStates)
+        );
+        groupedReservedTable.setPlaceholder(new Label("No allocation plans have been applied yet."));
+        groupedReservedTable.setPrefHeight(225);
+        UiKit.fit(groupedReservedTable);
+
+        configureLotReservationColumns(groupedLotDetailTable, false);
+        groupedLotDetailTable.setPlaceholder(new Label("Select a request row above to view its lot breakdown."));
+        groupedLotDetailTable.setPrefHeight(175);
+        UiKit.fit(groupedLotDetailTable);
+
+        groupedReservedTable.getSelectionModel().selectedItemProperty().addListener((obs, oldRow, selected) ->
+                updateGroupedLotDetail(selected));
+
+        configureLotReservationColumns(reservedTable, true);
+        reservedTable.setPlaceholder(new Label("No allocation plans have been applied yet."));
+        reservedTable.setPrefHeight(340);
+        UiKit.fit(reservedTable);
+
+        VBox groupedView = new VBox(12,
+                UiKit.card("Reserved plans grouped by request", groupedReservedTable),
+                UiKit.card("Selected request — lot reservations", groupedDetailHeader, groupedLotDetailTable));
+        VBox flatView = UiKit.card("All applied lot reservations", reservedTable);
+
+        VBox viewContainer = new VBox(12);
+        Runnable syncView = () -> {
+            boolean grouped = groupByRequestCheck.isSelected();
+            viewContainer.getChildren().setAll(grouped ? groupedView : flatView);
+            reservedTabBtn.setText("Planned & Reserved (" + (grouped
+                    ? groupedReservedTable.getItems().size()
+                    : reservedTable.getItems().size()) + ")");
+        };
+        groupByRequestCheck.setOnAction(e -> syncView.run());
+        syncView.run();
+
+        HBox controls = new HBox(16, groupByRequestCheck, reservedSummary);
+        controls.setAlignment(Pos.CENTER_LEFT);
+
+        return new VBox(12, UiKit.card("Applied allocation plans", controls), viewContainer);
+    }
+
+    private void configureLotReservationColumns(TableView<AllocationReservationView> table, boolean includeRequestColumns) {
+        List<javafx.scene.control.TableColumn<AllocationReservationView, String>> columns = new ArrayList<>();
+        columns.add(UiKit.column("Alloc #", 60, r -> String.valueOf(r.allocationId())));
+        if (includeRequestColumns) {
+            columns.add(UiKit.column("Req #", 55, r -> String.valueOf(r.requestId())));
+            columns.add(UiKit.column("Requester", 130, AllocationReservationView::requesterName));
+        }
+        columns.add(UiKit.column("Policy", 105, AllocationReservationView::policyName));
+        columns.add(UiKit.column("Item", 120, AllocationReservationView::itemName));
+        columns.add(UiKit.column("Req Qty", 65, r -> String.valueOf(r.requestedQuantity())));
+        columns.add(UiKit.column("Reserved Qty", 85, r -> String.valueOf(r.allocatedQuantity())));
+        columns.add(UiKit.column("Lot #", 55, r -> String.valueOf(r.lotId())));
+        columns.add(UiKit.column("Expiry", 90, r -> r.expiryDate() == null ? "No expiry" : r.expiryDate()));
+        columns.add(UiKit.column("Reservation", 90, AllocationReservationView::reservationStatus));
+        columns.add(UiKit.column("Delivery", 110, AllocationReservationView::deliveryState));
+        table.getColumns().setAll(columns);
+    }
+
+    private void updateGroupedLotDetail(GroupedReservedRequestRow selected) {
+        if (selected == null) {
+            groupedDetailHeader.setText("Select a request above to inspect its individual lot reservations.");
+            groupedLotDetailTable.getItems().clear();
+            return;
+        }
+        groupedDetailHeader.setText(String.format("Request #%d · %s — %d lot reservation(s)",
+                selected.requestId(), selected.requesterName(), selected.lines().size()));
+        groupedLotDetailTable.getItems().setAll(selected.lines());
     }
 
     private void refresh() throws SQLException {
-        AssistanceRequest selected = table.getSelectionModel().getSelectedItem();
+        AssistanceRequest selectedReview = reviewTable.getSelectionModel().getSelectedItem();
+        AllocationCandidateRow selectedReady = readyTable.getSelectionModel().getSelectedItem();
+        GroupedReservedRequestRow selectedGrouped = groupedReservedTable.getSelectionModel().getSelectedItem();
+
         List<AssistanceRequest> all = requests.getRequests(account);
-        table.getItems().setAll(all);
-        if (selected != null) {
-            all.stream().filter(request -> request.id() == selected.id()).findFirst()
-                    .ifPresent(table.getSelectionModel()::select);
+        Map<Integer, Integer> committed = allocations.getCommittedQuantities(account);
+        List<AllocationReservationView> applied = allocations.getAppliedAllocations(account);
+
+        List<AssistanceRequest> pendingOrRejected = new ArrayList<>();
+        List<AllocationCandidateRow> readyForAllocation = new ArrayList<>();
+
+        for (AssistanceRequest req : all) {
+            if (req.status().canReview()) {
+                pendingOrRejected.add(req);
+            } else if (req.status() == AssistanceRequest.Status.APPROVED
+                    || req.status() == AssistanceRequest.Status.PARTIALLY_FULFILLED) {
+                AllocationCandidateRow candidate = AllocationCandidateRow.from(req, committed);
+                if (candidate.remainingTotal() > 0) {
+                    readyForAllocation.add(candidate);
+                }
+            }
         }
+
+        List<GroupedReservedRequestRow> groupedApplied = GroupedReservedRequestRow.from(applied);
+
+        reviewTable.getItems().setAll(pendingOrRejected);
+        readyTable.getItems().setAll(readyForAllocation);
+        reservedTable.getItems().setAll(applied);
+        groupedReservedTable.getItems().setAll(groupedApplied);
+
+        reviewTabBtn.setText("Pending & Review (" + pendingOrRejected.size() + ")");
+        allocateTabBtn.setText("Approved & Allocation (" + readyForAllocation.size() + ")");
+        reservedTabBtn.setText("Planned & Reserved (" + (groupByRequestCheck.isSelected()
+                ? groupedApplied.size()
+                : applied.size()) + ")");
+
+        long activeLines = applied.stream().filter(r -> "ACTIVE".equals(r.reservationStatus())).count();
+        int activeUnits = applied.stream()
+                .filter(r -> "ACTIVE".equals(r.reservationStatus()))
+                .mapToInt(AllocationReservationView::allocatedQuantity)
+                .sum();
+        reservedSummary.setText(applied.isEmpty()
+                ? "No applied allocation plans yet."
+                : String.format("%d request(s)  |  %d lot line(s)  |  %d active line(s) holding %d unit(s).",
+                groupedApplied.size(), applied.size(), activeLines, activeUnits));
+
+        if (selectedReview != null) {
+            pendingOrRejected.stream().filter(r -> r.id() == selectedReview.id()).findFirst()
+                    .ifPresent(reviewTable.getSelectionModel()::select);
+        }
+        if (selectedReady != null) {
+            readyForAllocation.stream().filter(r -> r.request().id() == selectedReady.request().id()).findFirst()
+                    .ifPresent(readyTable.getSelectionModel()::select);
+        }
+        if (selectedGrouped != null) {
+            groupedReservedTable.getItems().stream()
+                    .filter(r -> r.requestId() == selectedGrouped.requestId())
+                    .findFirst()
+                    .ifPresent(groupedReservedTable.getSelectionModel()::select);
+        } else if (!groupedApplied.isEmpty()) {
+            groupedReservedTable.getSelectionModel().selectFirst();
+        } else {
+            updateGroupedLotDetail(null);
+        }
+    }
+
+    private void refreshQuietly() {
+        try {
+            clearPreview();
+            refresh();
+            status.setText("Requests and reservations refreshed.");
+        } catch (SQLException ex) {
+            UiKit.error(ex);
+        }
+    }
+
+    private String formatItemsSummary(AssistanceRequest request) {
+        if (request.lines().isEmpty()) {
+            return "No catalog items";
+        }
+        return request.lines().stream()
+                .map(line -> line.itemName() + " × " + line.quantity())
+                .collect(Collectors.joining("\n"));
     }
 
     private String describe(AssistanceRequest request) {
@@ -142,13 +485,13 @@ public class RequestsPage {
             text.append("\nRefrigeration required");
         }
         if (request.details() != null && !request.details().isBlank()) {
-            text.append("\n").append(request.details());
+            text.append("\nNotes: ").append(request.details());
         }
         if (request.lines().isEmpty()) {
             text.append("\nNo catalog items linked.");
         }
         for (RequestLine line : request.lines()) {
-            text.append("\n").append(line.itemName()).append(" × ").append(line.quantity());
+            text.append("\n• ").append(line.itemName()).append(" × ").append(line.quantity());
         }
         if (request.rejectionReason() != null) {
             text.append("\nRejection reason: ").append(request.rejectionReason());
@@ -159,8 +502,10 @@ public class RequestsPage {
     private void approve(AssistanceRequest request) {
         try {
             AssistanceRequest reviewed = requests.verifyAndReview(account, request.id());
-            status.setText(reviewed.rejectionReason() == null ? "Request #" + request.id() + " approved."
-                    : "Request #" + request.id() + " rejected. " + reviewed.rejectionReason());
+            status.setText(reviewed.rejectionReason() == null
+                    ? "Request #" + request.id() + " approved and moved to Approved & Allocation."
+                    : "Request #" + request.id() + " rejected: " + reviewed.rejectionReason());
+            clearPreview();
             refresh();
         } catch (SQLException | RuntimeException ex) {
             UiKit.error(ex);
@@ -336,41 +681,167 @@ public class RequestsPage {
     }
 
     private void preview() {
+        clearPreview();
         try {
             AllocationPolicy policy = policySelector.getValue();
             if (policy == null) {
                 throw new IllegalStateException("Select an allocation policy.");
             }
             AllocationPlan plan = allocations.preview(account, policy);
-            StringBuilder text = new StringBuilder(policy.name()).append(" lot allocations\n");
-            if (plan.lines().isEmpty()) {
-                text.append("No stock allocated.\n");
-            }
-            for (AllocationPlan.Line line : plan.lines()) {
-                text.append(describeLine(line.requestLine(), line.quantity())).append(" from lot #")
-                        .append(line.lotId()).append(line.expiryDate() == null ? "" : " · expires " + line.expiryDate())
-                        .append("\n");
-            }
-            text.append("\nUnmet demand\n");
-            if (plan.unmetNeeds().isEmpty()) {
-                text.append("No unmet demand.");
-            }
-            for (AllocationPlan.UnmetNeed need : plan.unmetNeeds()) {
-                text.append(describeLine(need.requestLine(), need.quantity())).append("\n");
-            }
-            TextArea preview = new TextArea(text.toString());
-            preview.setEditable(false);
-            preview.setWrapText(true);
-            preview.setPrefColumnCount(56);
-            Dialog<ButtonType> dialog = dialog(policy.name() + " allocation preview", preview);
-            dialog.getDialogPane().getButtonTypes().setAll(ButtonType.CLOSE);
-            dialog.showAndWait();
+            previewedPlan = plan;
+            previewedPolicy = policy;
+            applyButton.setDisable(plan.lines().isEmpty());
+
+            previewLinesTable.getItems().setAll(plan.lines());
+            unmetTable.getItems().setAll(plan.unmetNeeds());
+
+            int allocatedUnits = plan.lines().stream().mapToInt(AllocationPlan.Line::quantity).sum();
+            int unmetUnits = plan.unmetNeeds().stream().mapToInt(AllocationPlan.UnmetNeed::quantity).sum();
+            previewSummary.setText(String.format(
+                    "%s preview (not saved yet): %d lot line(s), %d unit(s) to allocate  |  %d unmet line(s), %d unit(s) short.",
+                    policy.name(), plan.lines().size(), allocatedUnits, plan.unmetNeeds().size(), unmetUnits));
         } catch (SQLException | RuntimeException ex) {
             UiKit.error(ex);
         }
     }
 
-    private String describeLine(RequestLine line, int quantity) {
-        return "Request #" + line.requestId() + " · " + line.itemName() + " × " + quantity;
+    private void applyPreview() {
+        if (previewedPlan == null || previewedPolicy == null) {
+            applyButton.setDisable(true);
+            return;
+        }
+        try {
+            int reservedCount = previewedPlan.lines().size();
+            int reservedUnits = previewedPlan.lines().stream().mapToInt(AllocationPlan.Line::quantity).sum();
+            String policyName = previewedPolicy.name();
+
+            allocations.apply(account, previewedPlan, previewedPolicy);
+            clearPreview();
+            status.setText(String.format(
+                    "%s plan applied: %d unit(s) reserved across %d lot line(s). See Planned & Reserved tab.",
+                    policyName, reservedUnits, reservedCount));
+            try {
+                refresh();
+            } catch (SQLException ex) {
+                UiKit.error(ex);
+            }
+        } catch (SQLException | RuntimeException ex) {
+            clearPreview();
+            if (ex instanceof AllocationService.StalePlanException) {
+                status.setText("Stock or request demand changed. Refreshed preview shown below.");
+                try {
+                    refresh();
+                } catch (SQLException refreshEx) {
+                    UiKit.error(refreshEx);
+                }
+                preview();
+            } else {
+                status.setText("Plan was not applied. Refresh the preview and try again.");
+                UiKit.error(ex);
+            }
+        }
+    }
+
+    private void clearPreview() {
+        previewedPlan = null;
+        previewedPolicy = null;
+        applyButton.setDisable(true);
+        previewLinesTable.getItems().clear();
+        unmetTable.getItems().clear();
+        previewSummary.setText("Select an allocation policy and click Preview selected policy.");
+    }
+
+    private record AllocationCandidateRow(
+            AssistanceRequest request,
+            int requestedTotal,
+            int reservedTotal,
+            int remainingTotal,
+            String itemsBreakdown
+    ) {
+        static AllocationCandidateRow from(AssistanceRequest request, Map<Integer, Integer> committedByItem) {
+            int requested = 0;
+            int reserved = 0;
+            List<String> itemNotes = new ArrayList<>();
+            for (RequestLine line : request.lines()) {
+                int lineReserved = Math.min(line.quantity(), committedByItem.getOrDefault(line.requestItemId(), 0));
+                int lineRemaining = Math.max(0, line.quantity() - lineReserved);
+                requested += line.quantity();
+                reserved += lineReserved;
+                itemNotes.add(String.format("%s: %d req · %d res · %d left",
+                        line.itemName(), line.quantity(), lineReserved, lineRemaining));
+            }
+            String breakdown = itemNotes.isEmpty() ? "No items" : String.join("\n", itemNotes);
+            return new AllocationCandidateRow(request, requested, reserved, Math.max(0, requested - reserved), breakdown);
+        }
+    }
+
+    private record GroupedReservedRequestRow(
+            int requestId,
+            String requesterName,
+            int urgency,
+            String policies,
+            String itemsSummary,
+            int totalRequested,
+            int totalReserved,
+            String deliveryStates,
+            List<AllocationReservationView> lines
+    ) {
+        static List<GroupedReservedRequestRow> from(List<AllocationReservationView> allLines) {
+            Map<Integer, List<AllocationReservationView>> byRequest = new LinkedHashMap<>();
+            for (AllocationReservationView row : allLines) {
+                byRequest.computeIfAbsent(row.requestId(), ignored -> new ArrayList<>()).add(row);
+            }
+
+            List<GroupedReservedRequestRow> grouped = new ArrayList<>();
+            for (Map.Entry<Integer, List<AllocationReservationView>> entry : byRequest.entrySet()) {
+                List<AllocationReservationView> reqLines = entry.getValue();
+                AllocationReservationView first = reqLines.get(0);
+
+                Map<String, List<AllocationReservationView>> byItem = new LinkedHashMap<>();
+                for (AllocationReservationView row : reqLines) {
+                    byItem.computeIfAbsent(row.itemName(), ignored -> new ArrayList<>()).add(row);
+                }
+
+                int totalReq = 0;
+                int totalRes = 0;
+                List<String> itemSummaries = new ArrayList<>();
+                for (Map.Entry<String, List<AllocationReservationView>> itemEntry : byItem.entrySet()) {
+                    List<AllocationReservationView> itemRows = itemEntry.getValue();
+                    int itemReq = itemRows.get(0).requestedQuantity();
+                    int itemRes = itemRows.stream()
+                            .filter(r -> !"RELEASED".equals(r.reservationStatus()))
+                            .mapToInt(AllocationReservationView::allocatedQuantity)
+                            .sum();
+                    totalReq += itemReq;
+                    totalRes += itemRes;
+                    String lotsText = itemRows.stream()
+                            .map(r -> "Lot #" + r.lotId() + " × " + r.allocatedQuantity())
+                            .collect(Collectors.joining(", "));
+                    itemSummaries.add(String.format("%s: %d / %d res (%s)",
+                            itemEntry.getKey(), itemRes, itemReq, lotsText));
+                }
+
+                String policies = reqLines.stream()
+                        .map(AllocationReservationView::policyName)
+                        .distinct()
+                        .collect(Collectors.joining(", "));
+                String deliveries = reqLines.stream()
+                        .map(AllocationReservationView::deliveryState)
+                        .distinct()
+                        .collect(Collectors.joining(", "));
+
+                grouped.add(new GroupedReservedRequestRow(
+                        first.requestId(),
+                        first.requesterName(),
+                        first.urgency(),
+                        policies,
+                        String.join("\n", itemSummaries),
+                        totalReq,
+                        totalRes,
+                        deliveries,
+                        List.copyOf(reqLines)));
+            }
+            return grouped;
+        }
     }
 }

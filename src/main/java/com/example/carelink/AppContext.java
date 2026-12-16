@@ -4,6 +4,7 @@ import com.example.carelink.controller.LoginController;
 import com.example.carelink.controller.PartnerImportController;
 import com.example.carelink.controller.SignupController;
 import com.example.carelink.dao.AccountDAO;
+import com.example.carelink.dao.AllocationDAO;
 import com.example.carelink.dao.AidKitDAO;
 import com.example.carelink.dao.AssistanceRequestDAO;
 import com.example.carelink.dao.AvailabilityDAO;
@@ -62,6 +63,8 @@ public final class AppContext {
         DonationDAO donationDAO = new DonationDAO();
         StockLotDAO stockLotDAO = new StockLotDAO();
         AidKitDAO aidKitDAO = new AidKitDAO();
+        AssistanceRequestDAO assistanceRequestDAO = new AssistanceRequestDAO();
+        AllocationDAO allocationDAO = new AllocationDAO();
         ReportDAO reportDAO = new ReportDAO();
         RequestIntakeGateway intakeGateway = new JdbcRequestIntakeGateway();
         mockFeedDAO = new MockFeedDAO();
@@ -76,9 +79,10 @@ public final class AppContext {
         aidKitService = new AidKitService(aidKitDAO, supplyItemDAO, inventoryService);
         reportService = new ReportService(reportDAO);
         requestService = new AssistanceRequestService(
-                new AssistanceRequestDAO(), partnerDAO, supplyItemDAO, permissionService);
+                assistanceRequestDAO, partnerDAO, supplyItemDAO, permissionService);
         allocationPlanner = new AllocationPlanner(stockLotDAO);
-        allocationService = new AllocationService(requestService, stockLotDAO, allocationPlanner);
+        allocationService = new AllocationService(requestService, assistanceRequestDAO, allocationDAO,
+                stockLotDAO, allocationPlanner, permissionService);
 
         pageFactory = new PageFactory(accountService, permissionService, partnerService,
                 volunteerService, availabilityService, inventoryService, aidKitService, reportService,

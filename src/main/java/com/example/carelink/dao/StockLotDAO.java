@@ -72,17 +72,20 @@ public class StockLotDAO {
     }
 
     public Optional<StockLot> getById(int lotId) throws SQLException {
+        try (Connection connection = DatabaseConnection.getInstance().getConnection()) {
+            return getById(connection, lotId);
+        }
+    }
+
+    /** Reads a lot using a caller-owned connection, so the result can be checked within a transaction. */
+    public Optional<StockLot> getById(Connection connection, int lotId) throws SQLException {
         String sql = BASE_SELECT + " WHERE l.lot_id = ?";
-        try (Connection connection = DatabaseConnection.getInstance().getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setInt(1, lotId);
             try (ResultSet result = statement.executeQuery()) {
-                if (result.next()) {
-                    return Optional.of(map(result));
-                }
+                return result.next() ? Optional.of(map(result)) : Optional.empty();
             }
         }
-        return Optional.empty();
     }
 
     public List<StockLot> getAllLots() throws SQLException {

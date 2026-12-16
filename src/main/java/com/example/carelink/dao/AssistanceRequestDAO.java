@@ -20,7 +20,8 @@ public class AssistanceRequestDAO {
             """;
 
     public List<AssistanceRequest> list(Connection connection, boolean approvedOnly) throws SQLException {
-        String filter = approvedOnly ? "WHERE ar.request_status = 'APPROVED' " : "";
+        String filter = approvedOnly
+                ? "WHERE ar.request_status IN ('APPROVED', 'PARTIALLY_FULFILLED') " : "";
         try (PreparedStatement statement = connection.prepareStatement(SELECT + filter
                 + "ORDER BY ar.created_at, ar.request_id");
              ResultSet rows = statement.executeQuery()) {
