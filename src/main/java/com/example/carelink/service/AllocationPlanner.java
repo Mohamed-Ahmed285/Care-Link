@@ -1,36 +1,21 @@
 package com.example.carelink.service;
 
 import com.example.carelink.dao.StockLotDAO;
-import com.example.carelink.model.Account;
 import com.example.carelink.model.AllocationPlan;
-import com.example.carelink.model.AssistanceRequest;
 import com.example.carelink.model.RequestLine;
 import com.example.carelink.model.StockLot;
 
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 public class AllocationPlanner {
-    private final AssistanceRequestService requests;
     private final StockLotDAO stock;
 
-    public AllocationPlanner(AssistanceRequestService requests, StockLotDAO stock) {
-        this.requests = requests;
+    public AllocationPlanner(StockLotDAO stock) {
         this.stock = stock;
-    }
-
-    public AllocationPlan preview(Account account) throws SQLException {
-        List<RequestLine> demand = requests.getApprovedRequests(account).stream()
-                .map(AssistanceRequest::lines).flatMap(List::stream).toList();
-        Map<Integer, Integer> quantities = new LinkedHashMap<>();
-        for (RequestLine line : demand) {
-            quantities.put(line.requestItemId(), line.quantity());
-        }
-        return plan(demand, quantities);
     }
 
     public AllocationPlan plan(List<RequestLine> demand, Map<Integer, Integer> quantities) throws SQLException {

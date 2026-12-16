@@ -8,9 +8,12 @@ import com.example.carelink.model.Permission;
 import com.example.carelink.model.RequestLine;
 import com.example.carelink.model.RequestType;
 import com.example.carelink.model.SupplyItem;
-import com.example.carelink.service.AllocationPlanner;
+import com.example.carelink.service.AllocationPolicy;
+import com.example.carelink.service.AllocationService;
 import com.example.carelink.service.AssistanceRequestService;
+import com.example.carelink.service.FifoAllocation;
 import com.example.carelink.service.PermissionService;
+import com.example.carelink.service.UrgencyFirstAllocation;
 import javafx.collections.FXCollections;
 import javafx.event.ActionEvent;
 import javafx.scene.Node;
@@ -38,17 +41,18 @@ import java.util.List;
 public class RequestsPage {
     private final Account account;
     private final AssistanceRequestService requests;
-    private final AllocationPlanner planner;
+    private final AllocationService allocations;
     private final PermissionService permissions;
     private final TableView<AssistanceRequest> table = new TableView<>();
+    private final ComboBox<AllocationPolicy> policySelector = new ComboBox<>();
     private final Label details = new Label("Select a request to see its details.");
     private final Label status = new Label();
 
     public RequestsPage(Account account, AssistanceRequestService requests,
-                        AllocationPlanner planner, PermissionService permissions) {
+                        AllocationService allocations, PermissionService permissions) {
         this.account = account;
         this.requests = requests;
-        this.planner = planner;
+        this.allocations = allocations;
         this.permissions = permissions;
     }
 
@@ -84,7 +88,20 @@ public class RequestsPage {
         Button approve = UiKit.primary("Verify and approve");
         Button reject = UiKit.secondary("Reject");
         Button addItem = UiKit.secondary("Add request item");
-        Button preview = UiKit.secondary("Preview approved requests");
+        Button preview = UiKit.secondary("Preview selected policy");
+        policySelector.getItems().setAll(new FifoAllocation(), new UrgencyFirstAllocation());
+        policySelector.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(AllocationPolicy policy) {
+                return policy == null ? "" : policy.name();
+            }
+
+            @Override
+            public AllocationPolicy fromString(String value) {
+                return null;
+            }
+        });
+        policySelector.getSelectionModel().selectFirst();
         details.setWrapText(true);
         table.getSelectionModel().selectedItemProperty().addListener((obs, old, request) -> {
             boolean reviewable = request != null && request.status().canReview();
@@ -100,7 +117,8 @@ public class RequestsPage {
         reject.setOnAction(event -> reject(table.getSelectionModel().getSelectedItem()));
         addItem.setOnAction(event -> addItem(table.getSelectionModel().getSelectedItem()));
         preview.setOnAction(event -> preview());
-        return UiKit.card("Request review", table, details, new FlowPane(8, 8, approve, reject, addItem, preview));
+        return UiKit.card("Request review", table, details,
+                new FlowPane(8, 8, approve, reject, addItem, new Label("Allocation policy"), policySelector, preview));
     }
 
     private void refresh() throws SQLException {
@@ -319,8 +337,12 @@ public class RequestsPage {
 
     private void preview() {
         try {
-            AllocationPlan plan = planner.preview(account);
-            StringBuilder text = new StringBuilder("Lot allocations\n");
+            AllocationPolicy policy = policySelector.getValue();
+            if (policy == null) {
+                throw new IllegalStateException("Select an allocation policy.");
+            }
+            AllocationPlan plan = allocations.preview(account, policy);
+            StringBuilder text = new StringBuilder(policy.name()).append(" lot allocations\n");
             if (plan.lines().isEmpty()) {
                 text.append("No stock allocated.\n");
             }
@@ -340,7 +362,7 @@ public class RequestsPage {
             preview.setEditable(false);
             preview.setWrapText(true);
             preview.setPrefColumnCount(56);
-            Dialog<ButtonType> dialog = dialog("Allocation preview", preview);
+            Dialog<ButtonType> dialog = dialog(policy.name() + " allocation preview", preview);
             dialog.getDialogPane().getButtonTypes().setAll(ButtonType.CLOSE);
             dialog.showAndWait();
         } catch (SQLException | RuntimeException ex) {
