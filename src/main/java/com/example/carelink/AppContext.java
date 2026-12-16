@@ -18,6 +18,7 @@ import com.example.carelink.dao.SupplyItemDAO;
 import com.example.carelink.dao.VolunteerDAO;
 import com.example.carelink.service.AccountService;
 import com.example.carelink.service.AidKitService;
+import com.example.carelink.service.AllocationService;
 import com.example.carelink.service.AllocationPlanner;
 import com.example.carelink.service.AssistanceRequestService;
 import com.example.carelink.service.AvailabilityService;
@@ -46,6 +47,7 @@ public final class AppContext {
     private final ReportService reportService;
     private final AssistanceRequestService requestService;
     private final AllocationPlanner allocationPlanner;
+    private final AllocationService allocationService;
     private final PageFactory pageFactory;
     private final ViewLoader viewLoader;
 
@@ -75,11 +77,12 @@ public final class AppContext {
         reportService = new ReportService(reportDAO);
         requestService = new AssistanceRequestService(
                 new AssistanceRequestDAO(), partnerDAO, supplyItemDAO, permissionService);
-        allocationPlanner = new AllocationPlanner(requestService, stockLotDAO);
+        allocationPlanner = new AllocationPlanner(stockLotDAO);
+        allocationService = new AllocationService(requestService, stockLotDAO, allocationPlanner);
 
         pageFactory = new PageFactory(accountService, permissionService, partnerService,
                 volunteerService, availabilityService, inventoryService, aidKitService, reportService,
-                requestService, allocationPlanner);
+                requestService, allocationService);
         viewLoader = new ViewLoader(this::createController);
     }
 
@@ -94,6 +97,7 @@ public final class AppContext {
     public ReportService reportService() { return reportService; }
     public AssistanceRequestService requestService() { return requestService; }
     public AllocationPlanner allocationPlanner() { return allocationPlanner; }
+    public AllocationService allocationService() { return allocationService; }
     public MockFeedDAO mockFeedDAO() { return mockFeedDAO; }
     public ViewLoader viewLoader() { return viewLoader; }
 
