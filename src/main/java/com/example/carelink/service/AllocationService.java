@@ -2,6 +2,7 @@ package com.example.carelink.service;
 
 import com.example.carelink.dao.AllocationDAO;
 import com.example.carelink.dao.AssistanceRequestDAO;
+import com.example.carelink.dao.RequestKitDAO;
 import com.example.carelink.dao.ShortageAlertDAO;
 import com.example.carelink.dao.StockLotDAO;
 import com.example.carelink.database.DatabaseConnection;
@@ -10,6 +11,7 @@ import com.example.carelink.model.AllocationPlan;
 import com.example.carelink.model.AllocationReservationView;
 import com.example.carelink.model.AssistanceRequest;
 import com.example.carelink.model.Permission;
+import com.example.carelink.model.RequestKitLine;
 import com.example.carelink.model.RequestLine;
 import com.example.carelink.model.Role;
 import com.example.carelink.model.ShortageAlert;
@@ -36,24 +38,67 @@ public class AllocationService {
     private final StockLotDAO stock;
     private final AllocationPlanner planner;
     private final ShortageAlertDAO shortageAlertDAO;
+    private final RequestKitDAO requestKitDAO;
+    private final AidKitService aidKitService;
     private final PermissionService permissions;
 
     public AllocationService(AssistanceRequestService requests, AssistanceRequestDAO requestDAO,
                              AllocationDAO allocationDAO, StockLotDAO stock, AllocationPlanner planner,
-                             ShortageAlertDAO shortageAlertDAO, PermissionService permissions) {
+                             ShortageAlertDAO shortageAlertDAO, RequestKitDAO requestKitDAO,
+                             AidKitService aidKitService, PermissionService permissions) {
         this.requests = requests;
         this.requestDAO = requestDAO;
         this.allocationDAO = allocationDAO;
         this.stock = stock;
         this.planner = planner;
         this.shortageAlertDAO = shortageAlertDAO;
+        this.requestKitDAO = requestKitDAO;
+        this.aidKitService = aidKitService;
         this.permissions = permissions;
+    }
+
+    /**
+     * Re-expands Aid Kits on approved requests that do not yet have any allocation,
+     * so sub-kit edits propagate into previews while existing reservations stay frozen.
+     */
+    public void syncPendingKitDemand(Account account) throws SQLException {
+        permissions.requirePermission(account, Permission.REVIEW, "Review permission is required.");
+        List<RequestKitLine> pendingKits = requestKitDAO.findUnallocatedApprovedRequestKits();
+        if (pendingKits.isEmpty()) {
+            return;
+        }
+        Map<Integer, Map<Integer, Integer>> expandedByRequest = new LinkedHashMap<>();
+        for (RequestKitLine kitLine : pendingKits) {
+            Map<Integer, Integer> expanded = aidKitService.expandKitToItemIds(kitLine.kitId(), kitLine.quantity());
+            Map<Integer, Integer> requestTotals =
+                    expandedByRequest.computeIfAbsent(kitLine.requestId(), ignored -> new LinkedHashMap<>());
+            for (Map.Entry<Integer, Integer> entry : expanded.entrySet()) {
+                requestTotals.merge(entry.getKey(), entry.getValue(), Integer::sum);
+            }
+        }
+        try (Connection connection = DatabaseConnection.getInstance().getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                for (Map.Entry<Integer, Map<Integer, Integer>> entry : expandedByRequest.entrySet()) {
+                    requestKitDAO.syncExpandedItems(connection, entry.getKey(), entry.getValue());
+                }
+                connection.commit();
+            } catch (SQLException | RuntimeException e) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackError) {
+                    e.addSuppressed(rollbackError);
+                }
+                throw e;
+            }
+        }
     }
 
     public AllocationPlan preview(Account account, AllocationPolicy policy) throws SQLException {
         if (policy == null) {
             throw new IllegalArgumentException("Select an allocation policy.");
         }
+        syncPendingKitDemand(account);
         List<AssistanceRequest> approved = requests.getApprovedRequests(account);
         Map<Integer, Integer> committed = allocationDAO.getReservedOrConsumedByRequestItem();
         List<AssistanceRequest> remainingDemand = withRemainingDemand(approved, committed);

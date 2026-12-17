@@ -2,31 +2,41 @@ package com.example.carelink.service;
 
 import com.example.carelink.dao.AssistanceRequestDAO;
 import com.example.carelink.dao.PartnerDAO;
+import com.example.carelink.dao.RequestKitDAO;
 import com.example.carelink.dao.SupplyItemDAO;
 import com.example.carelink.database.DatabaseConnection;
 import com.example.carelink.model.Account;
+import com.example.carelink.model.AidKit;
 import com.example.carelink.model.AssistanceRequest;
 import com.example.carelink.model.PartnerOrganization;
 import com.example.carelink.model.Permission;
+import com.example.carelink.model.RequestKitLine;
 import com.example.carelink.model.RequestLine;
 import com.example.carelink.model.RequestType;
 import com.example.carelink.model.SupplyItem;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public class AssistanceRequestService {
     private final AssistanceRequestDAO requests;
     private final PartnerDAO partners;
     private final SupplyItemDAO items;
+    private final RequestKitDAO requestKitDAO;
+    private final AidKitService aidKitService;
     private final PermissionService permissions;
 
     public AssistanceRequestService(AssistanceRequestDAO requests, PartnerDAO partners,
-                                    SupplyItemDAO items, PermissionService permissions) {
+                                    SupplyItemDAO items, RequestKitDAO requestKitDAO,
+                                    AidKitService aidKitService, PermissionService permissions) {
         this.requests = requests;
         this.partners = partners;
         this.items = items;
+        this.requestKitDAO = requestKitDAO;
+        this.aidKitService = aidKitService;
         this.permissions = permissions;
     }
 
@@ -56,32 +66,104 @@ public class AssistanceRequestService {
         return items.getActiveItems();
     }
 
+    public List<AidKit> getAvailableKits(Account account) throws SQLException {
+        if (!permissions.hasPermission(account, Permission.INTAKE)) {
+            requireReview(account);
+        }
+        return aidKitService.getActiveKits().stream()
+                .filter(kit -> !kit.expand(1).isEmpty())
+                .toList();
+    }
+
+    public Map<Integer, List<RequestKitLine>> getRequestKits(Account account) throws SQLException {
+        requireReview(account);
+        return requestKitDAO.findAllGroupedByRequest();
+    }
+
     public int submit(Account account, String requester, String phone, String address,
                       Integer partnerId, RequestType type, int urgency, boolean refrigerated,
                       String details, List<RequestLine> lines) throws SQLException {
+        return submit(account, requester, phone, address, partnerId, type, urgency,
+                refrigerated, details, lines, Map.of());
+    }
+
+    public int submit(Account account, String requester, String phone, String address,
+                      Integer partnerId, RequestType type, int urgency, boolean refrigerated,
+                      String details, List<RequestLine> lines, Map<Integer, Integer> kitQuantities)
+            throws SQLException {
         requireIntake(account);
-        if (requester.isBlank() || address.isBlank() || type == null || lines.isEmpty()) {
-            throw new IllegalArgumentException("Enter a requester, address, request type and at least one item.");
+        List<RequestLine> safeLines = lines == null ? List.of() : lines;
+        Map<Integer, Integer> safeKits = kitQuantities == null ? Map.of() : kitQuantities;
+        if (requester.isBlank() || address.isBlank() || type == null
+                || (safeLines.isEmpty() && safeKits.isEmpty())) {
+            throw new IllegalArgumentException(
+                    "Enter a requester, address, request type and at least one item or aid kit.");
         }
         if (urgency < 1 || urgency > 5 || (refrigerated && type != RequestType.FOOD)) {
             throw new IllegalArgumentException("Use urgency 1 to 5 and select refrigeration only for food.");
         }
+        Map<Integer, Integer> expandedTotals = expandValidatedKits(safeKits);
+
         try (Connection connection = DatabaseConnection.getInstance().getConnection()) {
             connection.setAutoCommit(false);
-            if (partnerId != null && partners.getPartnerById(connection, partnerId)
-                    .filter(PartnerOrganization::isActive).isEmpty()) {
-                throw new IllegalArgumentException("Select an active partner.");
+            try {
+                if (partnerId != null && partners.getPartnerById(connection, partnerId)
+                        .filter(PartnerOrganization::isActive).isEmpty()) {
+                    throw new IllegalArgumentException("Select an active partner.");
+                }
+                AssistanceRequest request = new AssistanceRequest(0, requester.trim(), phone.trim(), address.trim(),
+                        partnerId, null, type, urgency, refrigerated, details.trim(), AssistanceRequest.Status.PENDING,
+                        null, null, safeLines);
+                int id = requests.insert(connection, request);
+                for (RequestLine line : safeLines) {
+                    validateQuantity(line.quantity());
+                    requests.addLine(connection, id, line.itemId(), line.quantity());
+                }
+                for (Map.Entry<Integer, Integer> kitEntry : safeKits.entrySet()) {
+                    requestKitDAO.upsertKit(connection, id, kitEntry.getKey(), kitEntry.getValue());
+                }
+                if (!expandedTotals.isEmpty()) {
+                    requestKitDAO.syncExpandedItems(connection, id, expandedTotals);
+                }
+                connection.commit();
+                return id;
+            } catch (SQLException | RuntimeException e) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackError) {
+                    e.addSuppressed(rollbackError);
+                }
+                throw e;
             }
-            AssistanceRequest request = new AssistanceRequest(0, requester.trim(), phone.trim(), address.trim(),
-                    partnerId, null, type, urgency, refrigerated, details.trim(), AssistanceRequest.Status.PENDING,
-                    null, null, lines);
-            int id = requests.insert(connection, request);
-            for (RequestLine line : lines) {
-                validateQuantity(line.quantity());
-                requests.addLine(connection, id, line.itemId(), line.quantity());
+        }
+    }
+
+    public void addKit(Account account, int requestId, int kitId, int kitCount) throws SQLException {
+        requireReview(account);
+        validateQuantity(kitCount);
+
+        Map<Integer, Integer> combinedKits = new LinkedHashMap<>();
+        for (RequestKitLine existing : requestKitDAO.findByRequestId(requestId)) {
+            combinedKits.merge(existing.kitId(), existing.quantity(), Integer::sum);
+        }
+        combinedKits.merge(kitId, kitCount, Integer::sum);
+        Map<Integer, Integer> expandedTotals = expandValidatedKits(combinedKits);
+
+        try (Connection connection = DatabaseConnection.getInstance().getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                reviewableRequest(connection, requestId);
+                requestKitDAO.upsertKit(connection, requestId, kitId, kitCount);
+                requestKitDAO.syncExpandedItems(connection, requestId, expandedTotals);
+                connection.commit();
+            } catch (SQLException | RuntimeException e) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackError) {
+                    e.addSuppressed(rollbackError);
+                }
+                throw e;
             }
-            connection.commit();
-            return id;
         }
     }
 
@@ -137,6 +219,27 @@ public class AssistanceRequestService {
             throw new IllegalStateException("This request is no longer open for review.");
         }
         return request;
+    }
+
+    private Map<Integer, Integer> expandValidatedKits(Map<Integer, Integer> kitQuantities) throws SQLException {
+        Map<Integer, Integer> expandedTotals = new LinkedHashMap<>();
+        for (Map.Entry<Integer, Integer> entry : kitQuantities.entrySet()) {
+            int kitId = entry.getKey();
+            int kitCount = entry.getValue();
+            validateQuantity(kitCount);
+            AidKit kit = aidKitService.loadKitTree(kitId);
+            if (!kit.isActive()) {
+                throw new IllegalArgumentException("Aid kit '" + kit.getKitName() + "' is inactive.");
+            }
+            Map<Integer, Integer> kitItems = aidKitService.expandKitToItemIds(kitId, kitCount);
+            if (kitItems.isEmpty()) {
+                throw new IllegalArgumentException("Aid kit '" + kit.getKitName() + "' has no supply items.");
+            }
+            for (Map.Entry<Integer, Integer> itemEntry : kitItems.entrySet()) {
+                expandedTotals.merge(itemEntry.getKey(), itemEntry.getValue(), Integer::sum);
+            }
+        }
+        return expandedTotals;
     }
 
     private void validateQuantity(int quantity) {

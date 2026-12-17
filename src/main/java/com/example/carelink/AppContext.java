@@ -15,6 +15,7 @@ import com.example.carelink.dao.PartnerDAO;
 import com.example.carelink.dao.PartnerImportDAO;
 import com.example.carelink.dao.PermissionDAO;
 import com.example.carelink.dao.ReportDAO;
+import com.example.carelink.dao.RequestKitDAO;
 import com.example.carelink.dao.ShortageAlertDAO;
 import com.example.carelink.dao.StockLotDAO;
 import com.example.carelink.dao.SupplyItemDAO;
@@ -68,6 +69,7 @@ public final class AppContext {
         StockLotDAO stockLotDAO = new StockLotDAO();
         AidKitDAO aidKitDAO = new AidKitDAO();
         AssistanceRequestDAO assistanceRequestDAO = new AssistanceRequestDAO();
+        RequestKitDAO requestKitDAO = new RequestKitDAO();
         AllocationDAO allocationDAO = new AllocationDAO();
         DeliveryDAO deliveryDAO = new DeliveryDAO();
         ShortageAlertDAO shortageAlertDAO = new ShortageAlertDAO();
@@ -85,10 +87,10 @@ public final class AppContext {
         aidKitService = new AidKitService(aidKitDAO, supplyItemDAO, inventoryService);
         reportService = new ReportService(reportDAO);
         requestService = new AssistanceRequestService(
-                assistanceRequestDAO, partnerDAO, supplyItemDAO, permissionService);
+                assistanceRequestDAO, partnerDAO, supplyItemDAO, requestKitDAO, aidKitService, permissionService);
         allocationPlanner = new AllocationPlanner(stockLotDAO);
         allocationService = new AllocationService(requestService, assistanceRequestDAO, allocationDAO,
-                stockLotDAO, allocationPlanner, shortageAlertDAO, permissionService);
+                stockLotDAO, allocationPlanner, shortageAlertDAO, requestKitDAO, aidKitService, permissionService);
         deliveryService = new DeliveryService(deliveryDAO, allocationDAO, stockLotDAO, permissionService);
 
         pageFactory = new PageFactory(accountService, permissionService, partnerService,

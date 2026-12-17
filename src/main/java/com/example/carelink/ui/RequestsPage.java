@@ -1,6 +1,7 @@
 package com.example.carelink.ui;
 
 import com.example.carelink.model.Account;
+import com.example.carelink.model.AidKit;
 import com.example.carelink.model.AllocationPlan;
 import com.example.carelink.model.AllocationReservationView;
 import com.example.carelink.model.AssistanceRequest;
@@ -8,6 +9,7 @@ import com.example.carelink.model.Delivery;
 import com.example.carelink.model.DeliveryAction;
 import com.example.carelink.model.PartnerOrganization;
 import com.example.carelink.model.Permission;
+import com.example.carelink.model.RequestKitLine;
 import com.example.carelink.model.RequestLine;
 import com.example.carelink.model.RequestType;
 import com.example.carelink.model.SupplyItem;
@@ -94,6 +96,7 @@ public class RequestsPage {
     private final ToggleButton reservedTabBtn = tabButton("Planned & Reserved (0)");
 
     private final Map<Integer, Delivery> deliveriesByAllocation = new LinkedHashMap<>();
+    private Map<Integer, List<RequestKitLine>> kitsByRequest = Map.of();
     private boolean canReview;
     private boolean canDispatch;
     private AllocationPlan previewedPlan;
@@ -220,9 +223,11 @@ public class RequestsPage {
         Button approve = UiKit.primary("Verify and approve");
         Button reject = UiKit.secondary("Reject");
         Button addItem = UiKit.secondary("Add request item");
+        Button addKit = UiKit.secondary("Add aid kit");
         approve.setDisable(true);
         reject.setDisable(true);
         addItem.setDisable(true);
+        addKit.setDisable(true);
 
         reviewDetails.setWrapText(true);
         reviewTable.getSelectionModel().selectedItemProperty().addListener((obs, old, request) -> {
@@ -230,17 +235,19 @@ public class RequestsPage {
             approve.setDisable(!reviewable);
             reject.setDisable(!reviewable);
             addItem.setDisable(!reviewable);
+            addKit.setDisable(!reviewable);
             reviewDetails.setText(request == null ? "Select a request to see its details." : describe(request));
         });
 
         approve.setOnAction(event -> approve(reviewTable.getSelectionModel().getSelectedItem()));
         reject.setOnAction(event -> reject(reviewTable.getSelectionModel().getSelectedItem()));
         addItem.setOnAction(event -> addItem(reviewTable.getSelectionModel().getSelectedItem()));
+        addKit.setOnAction(event -> addKit(reviewTable.getSelectionModel().getSelectedItem()));
 
         return UiKit.card("Requests awaiting verification & review",
                 reviewTable,
                 reviewDetails,
-                new FlowPane(8, 8, approve, reject, addItem));
+                new FlowPane(8, 8, approve, reject, addItem, addKit));
     }
 
     private Node buildAllocationPanel() {
@@ -449,7 +456,9 @@ public class RequestsPage {
         AllocationReservationView priorReservation = selectedReservationRow();
         Integer selectedAllocationId = priorReservation == null ? null : priorReservation.allocationId();
 
+        allocations.syncPendingKitDemand(account);
         List<AssistanceRequest> all = requests.getRequests(account);
+        kitsByRequest = requests.getRequestKits(account);
         Map<Integer, Integer> committed = allocations.getCommittedQuantities(account);
         List<AllocationReservationView> applied = allocations.getAppliedAllocations(account);
         deliveriesByAllocation.clear();
@@ -562,6 +571,13 @@ public class RequestsPage {
         if (request.details() != null && !request.details().isBlank()) {
             text.append("\nNotes: ").append(request.details());
         }
+        List<RequestKitLine> kits = kitsByRequest.getOrDefault(request.id(), List.of());
+        if (!kits.isEmpty()) {
+            String kitSummary = kits.stream()
+                    .map(k -> k.kitName() + " × " + k.quantity())
+                    .collect(Collectors.joining(", "));
+            text.append("\nAid kits: ").append(kitSummary);
+        }
         if (request.lines().isEmpty()) {
             text.append("\nNo catalog items linked.");
         }
@@ -635,6 +651,32 @@ public class RequestsPage {
         }
     }
 
+    private void addKit(AssistanceRequest request) {
+        try {
+            ComboBox<AidKit> kitBox = kitCatalog();
+            Spinner<Integer> count = quantity();
+            Dialog<ButtonType> dialog = dialog("Add aid kit to request #" + request.id(), new VBox(8, kitBox, count));
+            Node confirm = dialog.getDialogPane().lookupButton(ButtonType.OK);
+            confirm.addEventFilter(ActionEvent.ACTION, event -> {
+                try {
+                    if (kitBox.getValue() == null) {
+                        throw new IllegalArgumentException("Select an aid kit.");
+                    }
+                    requests.addKit(account, request.id(), kitBox.getValue().getKitId(), readQuantity(count));
+                    status.setText("Added aid kit to request #" + request.id() + ".");
+                } catch (SQLException | RuntimeException ex) {
+                    event.consume();
+                    UiKit.error(ex);
+                }
+            });
+            if (dialog.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK) {
+                refresh();
+            }
+        } catch (SQLException | RuntimeException ex) {
+            UiKit.error(ex);
+        }
+    }
+
     private void openIntake() {
         try {
             TextField requester = new TextField();
@@ -669,21 +711,42 @@ public class RequestsPage {
 
             ComboBox<SupplyItem> item = catalog();
             Spinner<Integer> count = quantity();
-            List<RequestLine> lines = new ArrayList<>();
+            ComboBox<AidKit> kitBox = kitCatalog();
+            Spinner<Integer> kitCount = quantity();
+            List<IntakeEntry> entries = new ArrayList<>();
             ListView<String> summary = new ListView<>();
-            summary.setPrefHeight(88);
+            summary.setPrefHeight(96);
             Button add = UiKit.secondary("Add item");
-            Button remove = UiKit.secondary("Remove selected item");
+            Button addKitBtn = UiKit.secondary("Add kit");
+            Button remove = UiKit.secondary("Remove selected");
             add.setOnAction(event -> {
                 SupplyItem selected = item.getValue();
-                if (selected == null || lines.stream().anyMatch(line -> line.itemId() == selected.getItemId())) {
+                if (selected == null || entries.stream().anyMatch(e ->
+                        e.itemLine() != null && e.itemLine().itemId() == selected.getItemId())) {
                     UiKit.info("Request items", "Choose a catalog item that is not already on the request.");
                     return;
                 }
                 try {
                     int requested = readQuantity(count);
-                    lines.add(new RequestLine(0, 0, selected.getItemId(), selected.getItemName(), requested));
+                    entries.add(new IntakeEntry(
+                            new RequestLine(0, 0, selected.getItemId(), selected.getItemName(), requested),
+                            null, null, 0));
                     summary.getItems().add(selected.getItemName() + " × " + requested);
+                } catch (IllegalArgumentException ex) {
+                    UiKit.error(ex);
+                }
+            });
+            addKitBtn.setOnAction(event -> {
+                AidKit selected = kitBox.getValue();
+                if (selected == null || entries.stream().anyMatch(e ->
+                        e.kitId() != null && e.kitId() == selected.getKitId())) {
+                    UiKit.info("Request kits", "Choose an aid kit that is not already on the request.");
+                    return;
+                }
+                try {
+                    int requested = readQuantity(kitCount);
+                    entries.add(new IntakeEntry(null, selected.getKitId(), selected.getKitName(), requested));
+                    summary.getItems().add("[Kit] " + selected.getKitName() + " × " + requested);
                 } catch (IllegalArgumentException ex) {
                     UiKit.error(ex);
                 }
@@ -691,22 +754,34 @@ public class RequestsPage {
             remove.setOnAction(event -> {
                 int index = summary.getSelectionModel().getSelectedIndex();
                 if (index >= 0) {
-                    lines.remove(index);
+                    entries.remove(index);
                     summary.getItems().remove(index);
                 }
             });
             VBox form = new VBox(8, requester, phone, address, partner, new HBox(8, new Label("Type"), type,
-                    new Label("Urgency"), urgency), refrigerated, notes, new HBox(8, item, count, add),
+                    new Label("Urgency"), urgency), refrigerated, notes,
+                    new HBox(8, item, count, add),
+                    new HBox(8, kitBox, kitCount, addKitBtn),
                     summary, remove);
             Dialog<ButtonType> dialog = dialog("New assistance request", form);
             Node submit = dialog.getDialogPane().lookupButton(ButtonType.OK);
             ((Button) submit).setText("Submit request");
             submit.addEventFilter(ActionEvent.ACTION, event -> {
                 try {
+                    List<RequestLine> lines = new ArrayList<>();
+                    Map<Integer, Integer> kitQuantities = new LinkedHashMap<>();
+                    for (IntakeEntry entry : entries) {
+                        if (entry.itemLine() != null) {
+                            lines.add(entry.itemLine());
+                        } else if (entry.kitId() != null) {
+                            kitQuantities.merge(entry.kitId(), entry.kitQty(), Integer::sum);
+                        }
+                    }
                     Integer partnerId = partner.getValue() == null ? null : partner.getValue().getPartnerId();
                     int id = requests.submit(account, requester.getText(), phone.getText(), address.getText(),
                             partnerId, type.getValue(), urgency.getValue(),
-                            type.getValue() == RequestType.FOOD && refrigerated.isSelected(), notes.getText(), lines);
+                            type.getValue() == RequestType.FOOD && refrigerated.isSelected(),
+                            notes.getText(), lines, kitQuantities);
                     status.setText("Request #" + id + " submitted for review.");
                 } catch (SQLException | RuntimeException ex) {
                     event.consume();
@@ -726,6 +801,27 @@ public class RequestsPage {
         ComboBox<SupplyItem> catalog = new ComboBox<>(FXCollections.observableArrayList(requests.getCatalog(account)));
         catalog.setPromptText("Supply item");
         return catalog;
+    }
+
+    private ComboBox<AidKit> kitCatalog() throws SQLException {
+        ComboBox<AidKit> catalog = new ComboBox<>(
+                FXCollections.observableArrayList(requests.getAvailableKits(account)));
+        catalog.setPromptText("Aid kit (optional)");
+        catalog.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(AidKit kit) {
+                return kit == null ? "" : kit.getKitName() + " (" + kit.getTotalUnitCount(1) + " units)";
+            }
+
+            @Override
+            public AidKit fromString(String value) {
+                return null;
+            }
+        });
+        return catalog;
+    }
+
+    private record IntakeEntry(RequestLine itemLine, Integer kitId, String kitName, int kitQty) {
     }
 
     private Spinner<Integer> quantity() {
