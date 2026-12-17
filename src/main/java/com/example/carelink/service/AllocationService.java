@@ -2,6 +2,8 @@ package com.example.carelink.service;
 
 import com.example.carelink.dao.AllocationDAO;
 import com.example.carelink.dao.AssistanceRequestDAO;
+import com.example.carelink.dao.RequestKitDAO;
+import com.example.carelink.dao.ShortageAlertDAO;
 import com.example.carelink.dao.StockLotDAO;
 import com.example.carelink.database.DatabaseConnection;
 import com.example.carelink.model.Account;
@@ -9,7 +11,10 @@ import com.example.carelink.model.AllocationPlan;
 import com.example.carelink.model.AllocationReservationView;
 import com.example.carelink.model.AssistanceRequest;
 import com.example.carelink.model.Permission;
+import com.example.carelink.model.RequestKitLine;
 import com.example.carelink.model.RequestLine;
+import com.example.carelink.model.Role;
+import com.example.carelink.model.ShortageAlert;
 import com.example.carelink.model.StockLot;
 
 import java.sql.Connection;
@@ -32,23 +37,68 @@ public class AllocationService {
     private final AllocationDAO allocationDAO;
     private final StockLotDAO stock;
     private final AllocationPlanner planner;
+    private final ShortageAlertDAO shortageAlertDAO;
+    private final RequestKitDAO requestKitDAO;
+    private final AidKitService aidKitService;
     private final PermissionService permissions;
 
     public AllocationService(AssistanceRequestService requests, AssistanceRequestDAO requestDAO,
                              AllocationDAO allocationDAO, StockLotDAO stock, AllocationPlanner planner,
-                             PermissionService permissions) {
+                             ShortageAlertDAO shortageAlertDAO, RequestKitDAO requestKitDAO,
+                             AidKitService aidKitService, PermissionService permissions) {
         this.requests = requests;
         this.requestDAO = requestDAO;
         this.allocationDAO = allocationDAO;
         this.stock = stock;
         this.planner = planner;
+        this.shortageAlertDAO = shortageAlertDAO;
+        this.requestKitDAO = requestKitDAO;
+        this.aidKitService = aidKitService;
         this.permissions = permissions;
+    }
+
+    /**
+     * Re-expands Aid Kits on approved requests that do not yet have any allocation,
+     * so sub-kit edits propagate into previews while existing reservations stay frozen.
+     */
+    public void syncPendingKitDemand(Account account) throws SQLException {
+        permissions.requirePermission(account, Permission.REVIEW, "Review permission is required.");
+        List<RequestKitLine> pendingKits = requestKitDAO.findUnallocatedApprovedRequestKits();
+        if (pendingKits.isEmpty()) {
+            return;
+        }
+        Map<Integer, Map<Integer, Integer>> expandedByRequest = new LinkedHashMap<>();
+        for (RequestKitLine kitLine : pendingKits) {
+            Map<Integer, Integer> expanded = aidKitService.expandKitToItemIds(kitLine.kitId(), kitLine.quantity());
+            Map<Integer, Integer> requestTotals =
+                    expandedByRequest.computeIfAbsent(kitLine.requestId(), ignored -> new LinkedHashMap<>());
+            for (Map.Entry<Integer, Integer> entry : expanded.entrySet()) {
+                requestTotals.merge(entry.getKey(), entry.getValue(), Integer::sum);
+            }
+        }
+        try (Connection connection = DatabaseConnection.getInstance().getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                for (Map.Entry<Integer, Map<Integer, Integer>> entry : expandedByRequest.entrySet()) {
+                    requestKitDAO.syncExpandedItems(connection, entry.getKey(), entry.getValue());
+                }
+                connection.commit();
+            } catch (SQLException | RuntimeException e) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackError) {
+                    e.addSuppressed(rollbackError);
+                }
+                throw e;
+            }
+        }
     }
 
     public AllocationPlan preview(Account account, AllocationPolicy policy) throws SQLException {
         if (policy == null) {
             throw new IllegalArgumentException("Select an allocation policy.");
         }
+        syncPendingKitDemand(account);
         List<AssistanceRequest> approved = requests.getApprovedRequests(account);
         Map<Integer, Integer> committed = allocationDAO.getReservedOrConsumedByRequestItem();
         List<AssistanceRequest> remainingDemand = withRemainingDemand(approved, committed);
@@ -67,13 +117,23 @@ public class AllocationService {
     }
 
     public List<AllocationReservationView> getAppliedAllocations(Account account) throws SQLException {
-        permissions.requirePermission(account, Permission.REVIEW, "Review permission is required.");
+        boolean isWarehouse = account != null && account.isActive() && account.getRole() == Role.WAREHOUSE_STAFF;
+        if (!isWarehouse) {
+            permissions.requirePermission(account, Permission.REVIEW,
+                    "Review permission or warehouse staff role is required.");
+        }
         return allocationDAO.listAppliedAllocations();
+    }
+
+    public List<ShortageAlert> getOpenShortageAlerts(Account account) throws SQLException {
+        permissions.requirePermission(account, Permission.REVIEW, "Review permission is required.");
+        return shortageAlertDAO.listOpenAlerts();
     }
 
     /**
      * Applies the exact lot-level preview shown to the coordinator. All plans,
-     * allocations, and reservations are written in one transaction.
+     * allocations, reservations, and shortage alerts are written in one transaction,
+     * and shortage events are emitted after commit.
      */
     public void apply(Account account, AllocationPlan plan, AllocationPolicy policy) throws SQLException {
         permissions.requirePermission(account, Permission.REVIEW, "Review permission is required to apply a plan.");
@@ -84,10 +144,60 @@ public class AllocationService {
             throw new IllegalArgumentException("There are no stock allocations to apply.");
         }
 
+        List<RecordedShortage> recordedShortages;
         try (Connection connection = DatabaseConnection.getInstance().getConnection()) {
             connection.setAutoCommit(false);
             try {
-                persistPlan(connection, account, plan, policy.name());
+                recordedShortages = persistPlan(connection, account, plan, policy.name());
+                connection.commit();
+            } catch (SQLException | RuntimeException e) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackError) {
+                    e.addSuppressed(rollbackError);
+                }
+                throw e;
+            }
+        }
+
+        for (RecordedShortage shortage : recordedShortages) {
+            String payload = "requestId=" + shortage.requestId()
+                    + ";requestItemId=" + shortage.requestItemId()
+                    + ";item=" + shortage.itemName()
+                    + ";requested=" + shortage.requestedQuantity()
+                    + ";available=" + shortage.availableQuantity()
+                    + ";shortage=" + shortage.shortageQuantity()
+                    + ";policy=" + policy.name();
+            shortageAlertDAO.insertShortageEvent(shortage.alertId(), payload);
+        }
+    }
+
+    /**
+     * Releases all active stock reservations for an unscheduled {@code RESERVED} allocation
+     * and marks the allocation {@code RELEASED}.
+     */
+    public void releaseAllocation(Account account, int allocationId) throws SQLException {
+        permissions.requirePermission(account, Permission.REVIEW,
+                "Review permission is required to release a reservation.");
+        if (allocationId <= 0) {
+            throw new IllegalArgumentException("Allocation id must be positive.");
+        }
+
+        try (Connection connection = DatabaseConnection.getInstance().getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                String status = allocationDAO.findAllocationStatus(connection, allocationId)
+                        .orElseThrow(() -> new IllegalArgumentException("Allocation not found: " + allocationId));
+                if (!"RESERVED".equals(status)) {
+                    throw new IllegalStateException(
+                            "Only a RESERVED allocation can be released (current status: " + status + ").");
+                }
+                if (allocationDAO.hasDelivery(connection, allocationId)) {
+                    throw new IllegalStateException(
+                            "Cannot release an allocation that already has a delivery; cancel the delivery instead.");
+                }
+                allocationDAO.releaseActiveReservations(connection, allocationId);
+                allocationDAO.updateAllocationStatus(connection, allocationId, "RELEASED");
                 connection.commit();
             } catch (SQLException | RuntimeException e) {
                 try {
@@ -100,7 +210,8 @@ public class AllocationService {
         }
     }
 
-    private void persistPlan(Connection connection, Account account, AllocationPlan plan, String policyName)
+    private List<RecordedShortage> persistPlan(Connection connection, Account account,
+                                               AllocationPlan plan, String policyName)
             throws SQLException {
         Map<Integer, RequestLine> currentLines = new HashMap<>();
         for (AssistanceRequest request : requestDAO.list(connection, true)) {
@@ -183,6 +294,51 @@ public class AllocationService {
                 allocationDAO.insertActiveReservation(connection, allocationId, line.lotId(), line.quantity());
             }
         }
+
+        return recordShortageAlerts(connection, plan, selectedByRequestItem);
+    }
+
+    private List<RecordedShortage> recordShortageAlerts(Connection connection, AllocationPlan plan,
+                                                       Map<Integer, Integer> selectedByRequestItem)
+            throws SQLException {
+        Set<Integer> unmetRequestItemIds = new HashSet<>();
+        for (AllocationPlan.UnmetNeed unmet : plan.unmetNeeds()) {
+            if (unmet.requestLine() != null && unmet.quantity() > 0) {
+                unmetRequestItemIds.add(unmet.requestLine().requestItemId());
+            }
+        }
+
+        for (Integer requestItemId : selectedByRequestItem.keySet()) {
+            if (!unmetRequestItemIds.contains(requestItemId)) {
+                shortageAlertDAO.resolveOpenAlertsForRequestItem(connection, requestItemId);
+            }
+        }
+
+        List<RecordedShortage> recorded = new ArrayList<>();
+        for (AllocationPlan.UnmetNeed unmet : plan.unmetNeeds()) {
+            RequestLine line = unmet.requestLine();
+            int shortage = unmet.quantity();
+            if (line == null || shortage <= 0) {
+                continue;
+            }
+            int requested = line.quantity();
+            int available = requested - shortage;
+            if (requested <= 0 || available < 0) {
+                continue;
+            }
+            shortageAlertDAO.resolveOpenAlertsForRequestItem(connection, line.requestItemId());
+            int alertId = shortageAlertDAO.insertOpenAlert(
+                    connection, line.requestItemId(), available, requested, shortage);
+            recorded.add(new RecordedShortage(
+                    alertId,
+                    line.requestId(),
+                    line.requestItemId(),
+                    line.itemName(),
+                    available,
+                    requested,
+                    shortage));
+        }
+        return recorded;
     }
 
     private List<AssistanceRequest> withRemainingDemand(List<AssistanceRequest> approved,
@@ -220,5 +376,16 @@ public class AllocationService {
     }
 
     private record PlanLotKey(int requestItemId, int lotId) {
+    }
+
+    private record RecordedShortage(
+            int alertId,
+            int requestId,
+            int requestItemId,
+            String itemName,
+            int availableQuantity,
+            int requestedQuantity,
+            int shortageQuantity
+    ) {
     }
 }

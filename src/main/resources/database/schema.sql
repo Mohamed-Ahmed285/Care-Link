@@ -266,6 +266,22 @@ CREATE TABLE IF NOT EXISTS request_items (
     UNIQUE (request_id, item_id)
     );
 
+CREATE TABLE IF NOT EXISTS request_kits (
+    request_kit_id  INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_id      INTEGER NOT NULL,
+    kit_id          INTEGER NOT NULL,
+    kit_quantity    INTEGER NOT NULL CHECK (kit_quantity > 0),
+    created_at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    FOREIGN KEY (request_id) REFERENCES assistance_requests(request_id)
+    ON UPDATE CASCADE ON DELETE CASCADE,
+
+    FOREIGN KEY (kit_id) REFERENCES aid_kits(kit_id)
+    ON UPDATE CASCADE ON DELETE RESTRICT,
+
+    UNIQUE (request_id, kit_id)
+    );
+
 -- Chain of Responsibility:
 -- Records the result of each verification handler.
 CREATE TABLE IF NOT EXISTS request_verifications (
@@ -544,6 +560,9 @@ CREATE INDEX IF NOT EXISTS idx_requests_status_urgency
 
 CREATE INDEX IF NOT EXISTS idx_request_items_request
     ON request_items(request_id);
+
+CREATE INDEX IF NOT EXISTS idx_request_kits_request
+    ON request_kits(request_id);
 
 CREATE INDEX IF NOT EXISTS idx_verifications_request
     ON request_verifications(request_id, checked_at);

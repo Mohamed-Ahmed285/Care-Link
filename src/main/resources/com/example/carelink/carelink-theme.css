@@ -194,3 +194,125 @@
     -fx-border-width: 1 1 3 1;
     -fx-border-radius: 7 7 0 0;
 }
+
+.button.success-button {
+    -fx-background-color: #168A4C;
+    -fx-text-fill: #FFFFFF;
+}
+
+.button.success-button:hover {
+    -fx-background-color: #12723F;
+}
+
+.button.warning-button {
+    -fx-background-color: #FEF3C7;
+    -fx-text-fill: #92400E;
+    -fx-border-color: #F3C669;
+    -fx-border-radius: 7;
+}
+
+.button.warning-button:hover {
+    -fx-background-color: #FDE68A;
+}
+
+.button.danger-button {
+    -fx-background-color: #FEE2E2;
+    -fx-text-fill: #B91C1C;
+    -fx-border-color: #F5B5B5;
+    -fx-border-radius: 7;
+}
+
+.button.danger-button:hover {
+    -fx-background-color: #FECACA;
+}
+
+.status-pill {
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-background-radius: 999;
+    -fx-padding: 4 12 4 12;
+}
+
+.pill-neutral {
+    -fx-background-color: #EEF2F7;
+    -fx-text-fill: #475569;
+}
+
+.pill-blue {
+    -fx-background-color: #E6F0FD;
+    -fx-text-fill: #1E5BB8;
+}
+
+.pill-teal {
+    -fx-background-color: #E3F8F4;
+    -fx-text-fill: #0F766E;
+}
+
+.pill-red {
+    -fx-background-color: #FDECEC;
+    -fx-text-fill: #B91C1C;
+}
+
+.pill-green {
+    -fx-background-color: #E6F7ED;
+    -fx-text-fill: #15803D;
+}
+
+.step-chip {
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-background-radius: 999;
+    -fx-border-radius: 999;
+    -fx-padding: 5 12 5 12;
+}
+
+.step-done {
+    -fx-background-color: #E6F7ED;
+    -fx-text-fill: #15803D;
+}
+
+.step-active {
+    -fx-background-color: #3778D4;
+    -fx-text-fill: #FFFFFF;
+}
+
+.step-failed {
+    -fx-background-color: #FEE2E2;
+    -fx-text-fill: #B91C1C;
+}
+
+.step-upcoming {
+    -fx-background-color: #F3F6FB;
+    -fx-text-fill: #8291A5;
+    -fx-border-color: #DCE5F0;
+}
+
+.step-arrow {
+    -fx-text-fill: #94A3B8;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+}
+
+.callout-error {
+    -fx-background-color: #FEF2F2;
+    -fx-border-color: transparent transparent transparent #DC2626;
+    -fx-border-width: 0 0 0 3;
+    -fx-background-radius: 7;
+    -fx-padding: 10 14 10 14;
+}
+
+.callout-success {
+    -fx-background-color: #ECFDF5;
+    -fx-border-color: transparent transparent transparent #16A34A;
+    -fx-border-width: 0 0 0 3;
+    -fx-background-radius: 7;
+    -fx-padding: 10 14 10 14;
+}
+
+.callout-muted {
+    -fx-background-color: #F8FAFC;
+    -fx-border-color: transparent transparent transparent #94A3B8;
+    -fx-border-width: 0 0 0 3;
+    -fx-background-radius: 7;
+    -fx-padding: 10 14 10 14;
+}

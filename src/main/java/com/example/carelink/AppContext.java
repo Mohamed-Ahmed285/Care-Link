@@ -8,12 +8,15 @@ import com.example.carelink.dao.AllocationDAO;
 import com.example.carelink.dao.AidKitDAO;
 import com.example.carelink.dao.AssistanceRequestDAO;
 import com.example.carelink.dao.AvailabilityDAO;
+import com.example.carelink.dao.DeliveryDAO;
 import com.example.carelink.dao.DonationDAO;
 import com.example.carelink.dao.MockFeedDAO;
 import com.example.carelink.dao.PartnerDAO;
 import com.example.carelink.dao.PartnerImportDAO;
 import com.example.carelink.dao.PermissionDAO;
 import com.example.carelink.dao.ReportDAO;
+import com.example.carelink.dao.RequestKitDAO;
+import com.example.carelink.dao.ShortageAlertDAO;
 import com.example.carelink.dao.StockLotDAO;
 import com.example.carelink.dao.SupplyItemDAO;
 import com.example.carelink.dao.VolunteerDAO;
@@ -23,6 +26,7 @@ import com.example.carelink.service.AllocationService;
 import com.example.carelink.service.AllocationPlanner;
 import com.example.carelink.service.AssistanceRequestService;
 import com.example.carelink.service.AvailabilityService;
+import com.example.carelink.service.DeliveryService;
 import com.example.carelink.service.InventoryService;
 import com.example.carelink.service.JdbcRequestIntakeGateway;
 import com.example.carelink.service.PartnerImportService;
@@ -49,6 +53,7 @@ public final class AppContext {
     private final AssistanceRequestService requestService;
     private final AllocationPlanner allocationPlanner;
     private final AllocationService allocationService;
+    private final DeliveryService deliveryService;
     private final PageFactory pageFactory;
     private final ViewLoader viewLoader;
 
@@ -64,7 +69,10 @@ public final class AppContext {
         StockLotDAO stockLotDAO = new StockLotDAO();
         AidKitDAO aidKitDAO = new AidKitDAO();
         AssistanceRequestDAO assistanceRequestDAO = new AssistanceRequestDAO();
+        RequestKitDAO requestKitDAO = new RequestKitDAO();
         AllocationDAO allocationDAO = new AllocationDAO();
+        DeliveryDAO deliveryDAO = new DeliveryDAO();
+        ShortageAlertDAO shortageAlertDAO = new ShortageAlertDAO();
         ReportDAO reportDAO = new ReportDAO();
         RequestIntakeGateway intakeGateway = new JdbcRequestIntakeGateway();
         mockFeedDAO = new MockFeedDAO();
@@ -79,14 +87,15 @@ public final class AppContext {
         aidKitService = new AidKitService(aidKitDAO, supplyItemDAO, inventoryService);
         reportService = new ReportService(reportDAO);
         requestService = new AssistanceRequestService(
-                assistanceRequestDAO, partnerDAO, supplyItemDAO, permissionService);
+                assistanceRequestDAO, partnerDAO, supplyItemDAO, requestKitDAO, aidKitService, permissionService);
         allocationPlanner = new AllocationPlanner(stockLotDAO);
         allocationService = new AllocationService(requestService, assistanceRequestDAO, allocationDAO,
-                stockLotDAO, allocationPlanner, permissionService);
+                stockLotDAO, allocationPlanner, shortageAlertDAO, requestKitDAO, aidKitService, permissionService);
+        deliveryService = new DeliveryService(deliveryDAO, allocationDAO, stockLotDAO, permissionService);
 
         pageFactory = new PageFactory(accountService, permissionService, partnerService,
                 volunteerService, availabilityService, inventoryService, aidKitService, reportService,
-                requestService, allocationService);
+                requestService, allocationService, deliveryService);
         viewLoader = new ViewLoader(this::createController);
     }
 
@@ -102,6 +111,7 @@ public final class AppContext {
     public AssistanceRequestService requestService() { return requestService; }
     public AllocationPlanner allocationPlanner() { return allocationPlanner; }
     public AllocationService allocationService() { return allocationService; }
+    public DeliveryService deliveryService() { return deliveryService; }
     public MockFeedDAO mockFeedDAO() { return mockFeedDAO; }
     public ViewLoader viewLoader() { return viewLoader; }
 

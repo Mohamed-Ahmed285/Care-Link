@@ -157,6 +157,15 @@ public class AidKitService {
 
     public List<AidKit> getAllKits(Account staff) throws SQLException {
         InventoryService.requireInventoryManager(staff);
+        return assembleAllKits(false);
+    }
+
+    /** Public read-only helper for intake and allocation workflows to list active AidKit trees. */
+    public List<AidKit> getActiveKits() throws SQLException {
+        return assembleAllKits(true);
+    }
+
+    private List<AidKit> assembleAllKits(boolean activeOnly) throws SQLException {
         List<AidKit> rawKits = aidKitDAO.getAllKits();
         Map<Integer, AidKit> kitsById = new HashMap<>();
         for (AidKit kit : rawKits) {
@@ -170,7 +179,9 @@ public class AidKitService {
 
         List<AidKit> assembled = new ArrayList<>();
         for (AidKit raw : rawKits) {
-            assembled.add(assembleTree(raw.getKitId(), kitsById, itemsById, rowsByParent, new HashSet<>()));
+            if (!activeOnly || raw.isActive()) {
+                assembled.add(assembleTree(raw.getKitId(), kitsById, itemsById, rowsByParent, new HashSet<>()));
+            }
         }
         return assembled;
     }
