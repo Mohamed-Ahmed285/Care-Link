@@ -10,6 +10,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -200,6 +201,46 @@ public class StockLotDAO {
             statement.setString(1, status.name());
             statement.setInt(2, lotId);
             statement.executeUpdate();
+        }
+    }
+
+    public void consumeQuantity(Connection connection, int lotId, int quantity) throws SQLException {
+        if (quantity <= 0) {
+            throw new IllegalArgumentException("Consumed quantity must be positive.");
+        }
+        StockLot lot = getById(connection, lotId)
+                .orElseThrow(() -> new IllegalStateException("Stock lot #" + lotId + " no longer exists."));
+        if (lot.getStatus() != LotStatus.AVAILABLE) {
+            throw new IllegalStateException(
+                    "Stock lot #" + lotId + " is " + lot.getStatus() + " and cannot be picked up.");
+        }
+        if (lot.getExpiryDate() != null && !lot.getExpiryDate().isBlank()
+                && lot.getExpiryDate().compareTo(LocalDate.now().toString()) < 0) {
+            throw new IllegalStateException(
+                    "Stock lot #" + lotId + " expired on " + lot.getExpiryDate() + " and cannot be picked up.");
+        }
+        if (lot.getQuantityOnHand() < quantity) {
+            throw new IllegalStateException(
+                    "Insufficient on-hand stock in lot #" + lotId
+                            + " (needed " + quantity + ", on hand " + lot.getQuantityOnHand() + ").");
+        }
+        int newOnHand = lot.getQuantityOnHand() - quantity;
+        LotStatus newStatus = (newOnHand == 0) ? LotStatus.DEPLETED : lot.getStatus();
+        String sql = """
+                UPDATE stock_lots
+                SET quantity_on_hand = ?,
+                    lot_status = ?
+                WHERE lot_id = ?
+                  AND quantity_on_hand >= ?
+                """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, newOnHand);
+            statement.setString(2, newStatus.name());
+            statement.setInt(3, lotId);
+            statement.setInt(4, quantity);
+            if (statement.executeUpdate() == 0) {
+                throw new IllegalStateException("Stock lot #" + lotId + " changed during pickup.");
+            }
         }
     }
 

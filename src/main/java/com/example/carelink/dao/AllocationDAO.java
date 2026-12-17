@@ -2,6 +2,7 @@ package com.example.carelink.dao;
 
 import com.example.carelink.database.DatabaseConnection;
 import com.example.carelink.model.AllocationReservationView;
+import com.example.carelink.model.StockReservation;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -12,6 +13,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /** Persistence operations for applied allocation plans and stock reservations. */
 public class AllocationDAO {
@@ -113,6 +115,103 @@ public class AllocationDAO {
             statement.setInt(2, lotId);
             statement.setInt(3, quantity);
             statement.executeUpdate();
+        }
+    }
+
+    public Optional<String> findAllocationStatus(Connection connection, int allocationId) throws SQLException {
+        String sql = "SELECT allocation_status FROM allocations WHERE allocation_id = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, allocationId);
+            try (ResultSet rs = statement.executeQuery()) {
+                if (rs.next()) {
+                    return Optional.of(rs.getString("allocation_status"));
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    public List<StockReservation> findReservationsByAllocation(Connection connection, int allocationId)
+            throws SQLException {
+        String sql = """
+                SELECT reservation_id,
+                       allocation_id,
+                       lot_id,
+                       quantity,
+                       reservation_status,
+                       reserved_at,
+                       released_at
+                FROM stock_reservations
+                WHERE allocation_id = ?
+                ORDER BY reservation_id ASC
+                """;
+        List<StockReservation> reservations = new ArrayList<>();
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, allocationId);
+            try (ResultSet rs = statement.executeQuery()) {
+                while (rs.next()) {
+                    reservations.add(new StockReservation(
+                            rs.getInt("reservation_id"),
+                            rs.getInt("allocation_id"),
+                            rs.getInt("lot_id"),
+                            rs.getInt("quantity"),
+                            rs.getString("reservation_status"),
+                            rs.getString("reserved_at"),
+                            rs.getString("released_at")
+                    ));
+                }
+            }
+        }
+        return reservations;
+    }
+
+    public void markReservationConsumed(Connection connection, int reservationId) throws SQLException {
+        String sql = """
+                UPDATE stock_reservations
+                SET reservation_status = 'CONSUMED'
+                WHERE reservation_id = ?
+                  AND reservation_status = 'ACTIVE'
+                """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, reservationId);
+            if (statement.executeUpdate() == 0) {
+                throw new IllegalStateException("Reservation #" + reservationId + " is no longer ACTIVE.");
+            }
+        }
+    }
+
+    public int releaseActiveReservations(Connection connection, int allocationId) throws SQLException {
+        String sql = """
+                UPDATE stock_reservations
+                SET reservation_status = 'RELEASED',
+                    released_at = CURRENT_TIMESTAMP
+                WHERE allocation_id = ?
+                  AND reservation_status = 'ACTIVE'
+                """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, allocationId);
+            return statement.executeUpdate();
+        }
+    }
+
+    public void updateAllocationStatus(Connection connection, int allocationId, String status) throws SQLException {
+        String sql = "UPDATE allocations SET allocation_status = ? WHERE allocation_id = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, status);
+            statement.setInt(2, allocationId);
+            if (statement.executeUpdate() == 0) {
+                throw new IllegalArgumentException("Allocation not found: " + allocationId);
+            }
+        }
+    }
+
+    public boolean hasDelivery(Connection connection, int allocationId) throws SQLException {
+        String sql = "SELECT 1 FROM deliveries WHERE allocation_id = ? LIMIT 1";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, allocationId);
+            try (ResultSet rs = statement.executeQuery()) {
+                return rs.next();
+            }
         }
     }
 
