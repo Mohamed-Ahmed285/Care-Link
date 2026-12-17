@@ -21,6 +21,7 @@ public final class RoleDashboards {
     public static final String PAGE_VIEW_STOCK = "View Stock";
     public static final String PAGE_MANAGE_STOCK = "Manage Stock";
     public static final String PAGE_AID_KITS = "Aid Kits";
+    public static final String PAGE_RESERVATIONS = "Reservations";
 
     private RoleDashboards() {
     }
@@ -36,7 +37,7 @@ public final class RoleDashboards {
             case DONOR -> new DashboardConfig("Donor Dashboard",
                     List.of(PAGE_MAKE_DONATION, PAGE_MY_DONATIONS, PAGE_DONATION_HISTORY));
             case WAREHOUSE_STAFF -> new DashboardConfig("Warehouse Dashboard",
-                    List.of(PAGE_VIEW_STOCK, PAGE_MANAGE_STOCK, PAGE_AID_KITS, "Reservations"));
+                    List.of(PAGE_VIEW_STOCK, PAGE_MANAGE_STOCK, PAGE_AID_KITS, PAGE_RESERVATIONS));
             case VOLUNTEER -> new DashboardConfig("Volunteer Dashboard",
                     List.of(PAGE_AVAILABILITY, "My Deliveries"));
         };

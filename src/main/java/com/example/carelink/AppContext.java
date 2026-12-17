@@ -93,7 +93,7 @@ public final class AppContext {
 
         pageFactory = new PageFactory(accountService, permissionService, partnerService,
                 volunteerService, availabilityService, inventoryService, aidKitService, reportService,
-                requestService, allocationService);
+                requestService, allocationService, deliveryService);
         viewLoader = new ViewLoader(this::createController);
     }
 

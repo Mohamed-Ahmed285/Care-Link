@@ -7,6 +7,7 @@ import com.example.carelink.service.AidKitService;
 import com.example.carelink.service.AllocationService;
 import com.example.carelink.service.AssistanceRequestService;
 import com.example.carelink.service.AvailabilityService;
+import com.example.carelink.service.DeliveryService;
 import com.example.carelink.service.InventoryService;
 import com.example.carelink.service.PartnerService;
 import com.example.carelink.service.PermissionService;
@@ -26,7 +27,8 @@ public class PageFactory {
                        PartnerService partnerService, VolunteerService volunteerService,
                        AvailabilityService availabilityService, InventoryService inventoryService,
                        AidKitService aidKitService, ReportService reportService,
-                       AssistanceRequestService requestService, AllocationService allocationService) {
+                       AssistanceRequestService requestService, AllocationService allocationService,
+                       DeliveryService deliveryService) {
         this.pages = Map.ofEntries(
                 Map.entry(RoleDashboards.PAGE_ACCOUNTS,
                         account -> new AccountsPage(account, accountService, permissionService).build()),
@@ -42,12 +44,15 @@ public class PageFactory {
                         account -> new ManageStockPage(account, inventoryService).build()),
                 Map.entry(RoleDashboards.PAGE_AID_KITS,
                         account -> new AidKitsPage(account, aidKitService, inventoryService).build()),
+                Map.entry(RoleDashboards.PAGE_RESERVATIONS,
+                        account -> new ReservationsPage(account, allocationService, permissionService).build()),
                 Map.entry(RoleDashboards.PAGE_INVENTORY,
                         account -> new InventoryPage(account, inventoryService, aidKitService).build()),
                 Map.entry(RoleDashboards.PAGE_REPORTS,
                         account -> new ReportsPage(account, reportService).build()),
                 Map.entry(RoleDashboards.PAGE_REQUESTS,
-                        account -> new RequestsPage(account, requestService, allocationService, permissionService).build()),
+                        account -> new RequestsPage(account, requestService, allocationService, deliveryService,
+                                permissionService).build()),
                 Map.entry(RoleDashboards.PAGE_MAKE_DONATION,
                         account -> new MakeDonationPage(account, inventoryService).build()),
                 Map.entry(RoleDashboards.PAGE_MY_DONATIONS,

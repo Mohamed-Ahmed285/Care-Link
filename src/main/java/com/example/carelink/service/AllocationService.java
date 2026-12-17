@@ -11,6 +11,7 @@ import com.example.carelink.model.AllocationReservationView;
 import com.example.carelink.model.AssistanceRequest;
 import com.example.carelink.model.Permission;
 import com.example.carelink.model.RequestLine;
+import com.example.carelink.model.Role;
 import com.example.carelink.model.ShortageAlert;
 import com.example.carelink.model.StockLot;
 
@@ -71,7 +72,11 @@ public class AllocationService {
     }
 
     public List<AllocationReservationView> getAppliedAllocations(Account account) throws SQLException {
-        permissions.requirePermission(account, Permission.REVIEW, "Review permission is required.");
+        boolean isWarehouse = account != null && account.isActive() && account.getRole() == Role.WAREHOUSE_STAFF;
+        if (!isWarehouse) {
+            permissions.requirePermission(account, Permission.REVIEW,
+                    "Review permission or warehouse staff role is required.");
+        }
         return allocationDAO.listAppliedAllocations();
     }
 
