@@ -17,6 +17,7 @@ import com.example.carelink.service.AllocationPolicy;
 import com.example.carelink.service.AllocationService;
 import com.example.carelink.service.AssistanceRequestService;
 import com.example.carelink.service.DeliveryService;
+import com.example.carelink.service.FairShareAllocation;
 import com.example.carelink.service.FifoAllocation;
 import com.example.carelink.service.PermissionService;
 import com.example.carelink.service.UrgencyFirstAllocation;
@@ -271,7 +272,10 @@ public class RequestsPage {
                         ? "Select an approved request to see delivery & partner details."
                         : describe(row.request())));
 
-        policySelector.getItems().setAll(new FifoAllocation(), new UrgencyFirstAllocation());
+        policySelector.getItems().setAll(
+                new FifoAllocation(),
+                new UrgencyFirstAllocation(),
+                new FairShareAllocation());
         policySelector.setConverter(new StringConverter<>() {
             @Override
             public String toString(AllocationPolicy policy) {
