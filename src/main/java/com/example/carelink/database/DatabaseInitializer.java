@@ -14,7 +14,7 @@ public class DatabaseInitializer {
 
     public static final String FULL_SEED = "/database/seed.sql";
     public static final String MINIMAL_SEED = "/database/seed-minimal.sql";
-    public static final String ACTIVE_SEED = MINIMAL_SEED;
+    public static final String ACTIVE_SEED = FULL_SEED;
 
     public static void initialize() {
         initialize(System.getProperty("carelink.seed.script", ACTIVE_SEED));

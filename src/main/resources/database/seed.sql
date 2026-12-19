@@ -18,19 +18,7 @@ VALUES
  'warehouse123', 'WAREHOUSE_STAFF', '01033333333'),
 
 ('Demo Volunteer', 'volunteer@carelink.com',
- 'volunteer123', 'VOLUNTEER', '01044444444'),
-
-('System Coordinator', 'c',
-    'c', 'COORDINATOR', '01011111112'),
-
-('Demo Donor', 'd',
- 'd', 'DONOR', '01022222223'),
-
-('Warehouse Staff', 'w',
- 'w', 'WAREHOUSE_STAFF', '01033333334'),
-
-('Demo Volunteer', 'v',
- 'v', 'VOLUNTEER', '01044444445');
+ 'volunteer123', 'VOLUNTEER', '01044444444');
 
 
 -- ============================================================

@@ -41,3 +41,7 @@ build/
 # SQLite databases (generated on first run from schema.sql + seed.sql)
 *.db
 *.db-journal
+
+# Course labs (local reference only)
+Labs/
+

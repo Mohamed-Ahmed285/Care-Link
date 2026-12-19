@@ -49,8 +49,8 @@ class DispatchAndObserverTest {
         Path dbFile = tempDir.resolve("minimal.db");
         System.setProperty("carelink.db.url", "jdbc:sqlite:" + dbFile.toAbsolutePath());
         System.clearProperty("carelink.seed.script");
-        DatabaseInitializer.initialize();
-        DatabaseInitializer.initialize(); // idempotent on restart
+        DatabaseInitializer.initialize(DatabaseInitializer.MINIMAL_SEED);
+        DatabaseInitializer.initialize(DatabaseInitializer.MINIMAL_SEED); // idempotent on restart
 
         AppContext ctx = new AppContext();
         Account coordinator = TestDatabase.loginSeeded(ctx.accountService(), "coordinator@carelink.com", "coord123");
