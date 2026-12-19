@@ -8,6 +8,7 @@ import com.example.carelink.service.AllocationService;
 import com.example.carelink.service.AssistanceRequestService;
 import com.example.carelink.service.AvailabilityService;
 import com.example.carelink.service.DeliveryService;
+import com.example.carelink.service.DispatchService;
 import com.example.carelink.service.InventoryService;
 import com.example.carelink.service.PartnerService;
 import com.example.carelink.service.PermissionService;
@@ -28,7 +29,7 @@ public class PageFactory {
                        AvailabilityService availabilityService, InventoryService inventoryService,
                        AidKitService aidKitService, ReportService reportService,
                        AssistanceRequestService requestService, AllocationService allocationService,
-                       DeliveryService deliveryService) {
+                       DeliveryService deliveryService, DispatchService dispatchService) {
         this.pages = Map.ofEntries(
                 Map.entry(RoleDashboards.PAGE_ACCOUNTS,
                         account -> new AccountsPage(account, accountService, permissionService).build()),
@@ -53,6 +54,9 @@ public class PageFactory {
                 Map.entry(RoleDashboards.PAGE_REQUESTS,
                         account -> new RequestsPage(account, requestService, allocationService, deliveryService,
                                 permissionService).build()),
+                Map.entry(RoleDashboards.PAGE_DELIVERIES,
+                        account -> new DeliveriesPage(account, deliveryService, dispatchService,
+                                availabilityService).build()),
                 Map.entry(RoleDashboards.PAGE_MAKE_DONATION,
                         account -> new MakeDonationPage(account, inventoryService).build()),
                 Map.entry(RoleDashboards.PAGE_MY_DONATIONS,
