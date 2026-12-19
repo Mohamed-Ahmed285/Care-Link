@@ -10,6 +10,7 @@ import com.example.carelink.model.RequestType;
 import com.example.carelink.model.StockLot;
 import com.example.carelink.model.SupplyItem;
 import com.example.carelink.service.AllocationService;
+import com.example.carelink.service.FairShareAllocation;
 import com.example.carelink.service.FifoAllocation;
 import com.example.carelink.service.UrgencyFirstAllocation;
 import org.junit.jupiter.api.AfterEach;
@@ -67,6 +68,60 @@ class AllocationServiceTest {
         assertEquals(1, urgency.unmetNeeds().size());
         assertEquals(olderLowUrgencyId, urgency.unmetNeeds().get(0).requestLine().requestId());
         assertEquals(8, urgency.unmetNeeds().get(0).quantity());
+
+        AllocationPlan fairShare = ctx.allocationService().preview(coordinator, new FairShareAllocation());
+        assertEquals(Map.of(olderLowUrgencyId, 6, newerHighUrgencyId, 6), totalsByRequest(fairShare));
+        assertEquals(List.of(soonLot.getLotId(), laterLot.getLotId()),
+                fairShare.lines().stream()
+                        .filter(l -> l.requestLine().requestId() == olderLowUrgencyId)
+                        .map(AllocationPlan.Line::lotId)
+                        .toList());
+        assertEquals(Map.of(olderLowUrgencyId, 4, newerHighUrgencyId, 4), unmetByRequest(fairShare));
+    }
+
+    @Test
+    void fairShareRedistributesSurplusHandlesRemainderAndPersists() throws Exception {
+        AppContext ctx = TestDatabase.init(tempDir);
+        Account coordinator = TestDatabase.loginSeeded(ctx.accountService(), "coordinator@carelink.com", "coord123");
+        Account donor = TestDatabase.loginSeeded(ctx.accountService(), "donor@carelink.com", "donor123");
+
+        SupplyItem rice = ctx.inventoryService().createItem(coordinator,
+                new SupplyItem("Basmati Rice", "FOOD", "KG", "Dry rice", true));
+        ctx.inventoryService().recordDonationWithLot(coordinator, donor.getAccountId(), null,
+                rice.getItemId(), 12, LocalDate.now().plusDays(60).toString(), "Rice lot");
+
+        // 12 units across [2, 10, 10] -> [2, 5, 5] (no wasted units from the smaller request).
+        int smallReqId = submitAndApprove(ctx, coordinator, "Small Family", 2, rice, 2);
+        int secondReqId = submitAndApprove(ctx, coordinator, "Large Family A", 3, rice, 10);
+        int thirdReqId = submitAndApprove(ctx, coordinator, "Large Family B", 5, rice, 10);
+
+        FairShareAllocation fairShare = new FairShareAllocation();
+        AllocationPlan surplusPlan = ctx.allocationService().preview(coordinator, fairShare);
+        assertEquals(Map.of(smallReqId, 2, secondReqId, 5, thirdReqId, 5), totalsByRequest(surplusPlan));
+        assertEquals(Map.of(secondReqId, 5, thirdReqId, 5), unmetByRequest(surplusPlan));
+
+        // Add an odd-remainder case on a second item: 11 units across [10, 10] -> [6, 5] favoring the older request.
+        SupplyItem blankets = ctx.inventoryService().createItem(coordinator,
+                new SupplyItem("Wool Blankets", "SHELTER", "PIECE", "Warm blankets", false));
+        ctx.inventoryService().recordDonationWithLot(coordinator, donor.getAccountId(), null,
+                blankets.getItemId(), 11, null, "Blanket lot");
+        int olderBlanketReq = submitAndApprove(ctx, coordinator, "Older Shelter", 1, blankets, 10);
+        int newerBlanketReq = submitAndApprove(ctx, coordinator, "Newer Shelter", 5, blankets, 10);
+
+        AllocationPlan combinedPlan = ctx.allocationService().preview(coordinator, fairShare);
+        assertEquals(Map.of(
+                smallReqId, 2,
+                secondReqId, 5,
+                thirdReqId, 5,
+                olderBlanketReq, 6,
+                newerBlanketReq, 5
+        ), totalsByRequest(combinedPlan));
+
+        ctx.allocationService().apply(coordinator, combinedPlan, fairShare);
+        List<AllocationReservationView> applied = ctx.allocationService().getAppliedAllocations(coordinator);
+        assertEquals(5, applied.size());
+        assertTrue(applied.stream().allMatch(r -> "FAIR_SHARE".equals(r.policyName())
+                && "ACTIVE".equals(r.reservationStatus())));
     }
 
     @Test
@@ -144,5 +199,12 @@ class AllocationServiceTest {
                 java.util.stream.Collectors.groupingBy(
                         line -> line.requestLine().requestId(),
                         java.util.stream.Collectors.summingInt(AllocationPlan.Line::quantity)));
+    }
+
+    private static Map<Integer, Integer> unmetByRequest(AllocationPlan plan) {
+        return plan.unmetNeeds().stream().collect(
+                java.util.stream.Collectors.groupingBy(
+                        need -> need.requestLine().requestId(),
+                        java.util.stream.Collectors.summingInt(AllocationPlan.UnmetNeed::quantity)));
     }
 }
