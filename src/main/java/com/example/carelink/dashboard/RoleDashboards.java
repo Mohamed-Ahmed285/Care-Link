@@ -39,7 +39,7 @@ public final class RoleDashboards {
             case WAREHOUSE_STAFF -> new DashboardConfig("Warehouse Dashboard",
                     List.of(PAGE_VIEW_STOCK, PAGE_MANAGE_STOCK, PAGE_AID_KITS, PAGE_RESERVATIONS));
             case VOLUNTEER -> new DashboardConfig("Volunteer Dashboard",
-                    List.of(PAGE_AVAILABILITY, "My Deliveries"));
+                    List.of(PAGE_AVAILABILITY));
         };
     }
 }

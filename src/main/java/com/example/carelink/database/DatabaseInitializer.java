@@ -12,11 +12,21 @@ import java.util.List;
 
 public class DatabaseInitializer {
 
+    public static final String FULL_SEED = "/database/seed.sql";
+    public static final String MINIMAL_SEED = "/database/seed-minimal.sql";
+    public static final String ACTIVE_SEED = MINIMAL_SEED;
+
     public static void initialize() {
+        initialize(System.getProperty("carelink.seed.script", ACTIVE_SEED));
+    }
+
+    public static void initialize(String seedResource) {
         try (Connection connection = DatabaseConnection.getInstance().getConnection()) {
             runScript(connection, "/database/schema.sql");
             ensureSupplyItemsRequiresExpiryColumn(connection);
-            runScript(connection, "/database/seed.sql");
+            if (seedResource != null && !seedResource.isBlank()) {
+                runScript(connection, seedResource);
+            }
         } catch (SQLException | IOException e) {
             throw new IllegalStateException("Database initialization failed: " + e.getMessage(), e);
         }
@@ -25,7 +35,7 @@ public class DatabaseInitializer {
     private static void ensureSupplyItemsRequiresExpiryColumn(Connection connection) throws SQLException {
         boolean hasColumn = false;
         try (Statement statement = connection.createStatement();
-             ResultSet result = statement.executeQuery("PRAGMA table_info(supply_items)")) {
+                ResultSet result = statement.executeQuery("PRAGMA table_info(supply_items)")) {
             while (result.next()) {
                 if ("requires_expiry".equalsIgnoreCase(result.getString("name"))) {
                     hasColumn = true;

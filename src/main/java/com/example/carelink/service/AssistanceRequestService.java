@@ -28,16 +28,25 @@ public class AssistanceRequestService {
     private final RequestKitDAO requestKitDAO;
     private final AidKitService aidKitService;
     private final PermissionService permissions;
+    private final ReliefEventPublisher reliefEventPublisher;
 
     public AssistanceRequestService(AssistanceRequestDAO requests, PartnerDAO partners,
                                     SupplyItemDAO items, RequestKitDAO requestKitDAO,
                                     AidKitService aidKitService, PermissionService permissions) {
+        this(requests, partners, items, requestKitDAO, aidKitService, permissions, null);
+    }
+
+    public AssistanceRequestService(AssistanceRequestDAO requests, PartnerDAO partners,
+                                    SupplyItemDAO items, RequestKitDAO requestKitDAO,
+                                    AidKitService aidKitService, PermissionService permissions,
+                                    ReliefEventPublisher reliefEventPublisher) {
         this.requests = requests;
         this.partners = partners;
         this.items = items;
         this.requestKitDAO = requestKitDAO;
         this.aidKitService = aidKitService;
         this.permissions = permissions;
+        this.reliefEventPublisher = reliefEventPublisher;
     }
 
     public List<AssistanceRequest> getRequests(Account account) throws SQLException {
@@ -183,6 +192,7 @@ public class AssistanceRequestService {
 
     public AssistanceRequest verifyAndReview(Account account, int id) throws SQLException {
         requireReview(account);
+        AssistanceRequest reviewed;
         try (Connection connection = DatabaseConnection.getInstance().getConnection()) {
             connection.setAutoCommit(false);
             AssistanceRequest request = reviewableRequest(connection, id);
@@ -197,10 +207,19 @@ public class AssistanceRequestService {
                 }
             }
             requests.saveDecision(connection, id, account.getAccountId(), reason);
-            AssistanceRequest reviewed = requests.find(connection, id);
+            reviewed = requests.find(connection, id);
             connection.commit();
-            return reviewed;
         }
+        if (reliefEventPublisher != null) {
+            if (reviewed.status() == AssistanceRequest.Status.APPROVED) {
+                reliefEventPublisher.publish("REQUEST_APPROVED", "REQUEST", id,
+                        "Approved for " + reviewed.requester());
+            } else {
+                reliefEventPublisher.publish("REQUEST_REJECTED", "REQUEST", id,
+                        "Rejected: " + (reviewed.rejectionReason() == null ? "Failed verification" : reviewed.rejectionReason()));
+            }
+        }
+        return reviewed;
     }
 
     public void reject(Account account, int id, String reason) throws SQLException {
@@ -208,8 +227,12 @@ public class AssistanceRequestService {
         if (reason.isBlank()) {
             throw new IllegalArgumentException("Enter a rejection reason.");
         }
+        String trimmed = reason.trim();
         try (Connection connection = DatabaseConnection.getInstance().getConnection()) {
-            requests.saveDecision(connection, id, account.getAccountId(), reason.trim());
+            requests.saveDecision(connection, id, account.getAccountId(), trimmed);
+        }
+        if (reliefEventPublisher != null) {
+            reliefEventPublisher.publish("REQUEST_REJECTED", "REQUEST", id, "Rejected: " + trimmed);
         }
     }
 

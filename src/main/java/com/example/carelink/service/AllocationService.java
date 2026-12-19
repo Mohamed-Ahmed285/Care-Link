@@ -41,11 +41,21 @@ public class AllocationService {
     private final RequestKitDAO requestKitDAO;
     private final AidKitService aidKitService;
     private final PermissionService permissions;
+    private final ReliefEventPublisher reliefEventPublisher;
 
     public AllocationService(AssistanceRequestService requests, AssistanceRequestDAO requestDAO,
                              AllocationDAO allocationDAO, StockLotDAO stock, AllocationPlanner planner,
                              ShortageAlertDAO shortageAlertDAO, RequestKitDAO requestKitDAO,
                              AidKitService aidKitService, PermissionService permissions) {
+        this(requests, requestDAO, allocationDAO, stock, planner, shortageAlertDAO,
+                requestKitDAO, aidKitService, permissions, null);
+    }
+
+    public AllocationService(AssistanceRequestService requests, AssistanceRequestDAO requestDAO,
+                             AllocationDAO allocationDAO, StockLotDAO stock, AllocationPlanner planner,
+                             ShortageAlertDAO shortageAlertDAO, RequestKitDAO requestKitDAO,
+                             AidKitService aidKitService, PermissionService permissions,
+                             ReliefEventPublisher reliefEventPublisher) {
         this.requests = requests;
         this.requestDAO = requestDAO;
         this.allocationDAO = allocationDAO;
@@ -55,6 +65,7 @@ public class AllocationService {
         this.requestKitDAO = requestKitDAO;
         this.aidKitService = aidKitService;
         this.permissions = permissions;
+        this.reliefEventPublisher = reliefEventPublisher;
     }
 
     /**
@@ -118,15 +129,18 @@ public class AllocationService {
 
     public List<AllocationReservationView> getAppliedAllocations(Account account) throws SQLException {
         boolean isWarehouse = account != null && account.isActive() && account.getRole() == Role.WAREHOUSE_STAFF;
-        if (!isWarehouse) {
+        if (!isWarehouse && !permissions.hasPermission(account, Permission.DISPATCH)) {
             permissions.requirePermission(account, Permission.REVIEW,
-                    "Review permission or warehouse staff role is required.");
+                    "Review permission, dispatch permission, or warehouse staff role is required.");
         }
         return allocationDAO.listAppliedAllocations();
     }
 
     public List<ShortageAlert> getOpenShortageAlerts(Account account) throws SQLException {
-        permissions.requirePermission(account, Permission.REVIEW, "Review permission is required.");
+        if (!permissions.hasPermission(account, Permission.DISPATCH)) {
+            permissions.requirePermission(account, Permission.REVIEW,
+                    "Review or dispatch permission is required.");
+        }
         return shortageAlertDAO.listOpenAlerts();
     }
 
@@ -168,7 +182,11 @@ public class AllocationService {
                     + ";available=" + shortage.availableQuantity()
                     + ";shortage=" + shortage.shortageQuantity()
                     + ";policy=" + policy.name();
-            shortageAlertDAO.insertShortageEvent(shortage.alertId(), payload);
+            if (reliefEventPublisher != null) {
+                reliefEventPublisher.publish("SHORTAGE_DETECTED", "SHORTAGE_ALERT", shortage.alertId(), payload);
+            } else {
+                shortageAlertDAO.insertShortageEvent(shortage.alertId(), payload);
+            }
         }
     }
 

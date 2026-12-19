@@ -5,8 +5,6 @@ import com.example.carelink.model.AidKit;
 import com.example.carelink.model.AllocationPlan;
 import com.example.carelink.model.AllocationReservationView;
 import com.example.carelink.model.AssistanceRequest;
-import com.example.carelink.model.Delivery;
-import com.example.carelink.model.DeliveryAction;
 import com.example.carelink.model.PartnerOrganization;
 import com.example.carelink.model.Permission;
 import com.example.carelink.model.RequestKitLine;
@@ -16,7 +14,6 @@ import com.example.carelink.model.SupplyItem;
 import com.example.carelink.service.AllocationPolicy;
 import com.example.carelink.service.AllocationService;
 import com.example.carelink.service.AssistanceRequestService;
-import com.example.carelink.service.DeliveryService;
 import com.example.carelink.service.FairShareAllocation;
 import com.example.carelink.service.FifoAllocation;
 import com.example.carelink.service.PermissionService;
@@ -34,7 +31,6 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
-import javafx.scene.control.Separator;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
@@ -62,7 +58,6 @@ public class RequestsPage {
     private final Account account;
     private final AssistanceRequestService requests;
     private final AllocationService allocations;
-    private final DeliveryService deliveries;
     private final PermissionService permissions;
 
     private final TableView<AssistanceRequest> reviewTable = new TableView<>();
@@ -76,40 +71,29 @@ public class RequestsPage {
 
     private final ComboBox<AllocationPolicy> policySelector = new ComboBox<>();
     private final Button applyButton = UiKit.primary("Apply plan");
+    private final Button releaseReservationButton = new Button("Release Reservation");
     private final Label reviewDetails = new Label("Select a request to see its details.");
     private final Label readyDetails = new Label("Select an approved request to see delivery & partner details.");
     private final Label previewSummary = new Label("Select an allocation policy and click Preview selected policy.");
     private final Label reservedSummary = new Label("No applied allocation plans yet.");
     private final Label groupedDetailHeader = new Label("Select a request above to inspect its individual lot reservations.");
-    private final Label inspectorTitle = new Label("No allocation selected");
-    private final Label inspectorMeta = new Label("Select a reserved allocation row above to inspect progress and take action.");
-    private final Label statusPill = new Label();
-    private final HBox stepperBar = new HBox(8);
-    private final VBox calloutBox = new VBox();
-    private final Separator actionSeparator = new Separator();
-    private final HBox primaryActionsBox = new HBox(8);
-    private final HBox secondaryActionsBox = new HBox(8);
-    private final HBox actionBar = new HBox(10);
+    private final Label reservationDetailLabel = new Label("Select a reserved allocation row above to manage its hold.");
     private final Label status = new Label();
 
     private final ToggleButton reviewTabBtn = tabButton("Pending & Review (0)");
     private final ToggleButton allocateTabBtn = tabButton("Approved & Allocation (0)");
     private final ToggleButton reservedTabBtn = tabButton("Planned & Reserved (0)");
 
-    private final Map<Integer, Delivery> deliveriesByAllocation = new LinkedHashMap<>();
     private Map<Integer, List<RequestKitLine>> kitsByRequest = Map.of();
     private boolean canReview;
-    private boolean canDispatch;
     private AllocationPlan previewedPlan;
     private AllocationPolicy previewedPolicy;
 
     public RequestsPage(Account account, AssistanceRequestService requests,
-                        AllocationService allocations, DeliveryService deliveries,
-                        PermissionService permissions) {
+                        AllocationService allocations, PermissionService permissions) {
         this.account = account;
         this.requests = requests;
         this.allocations = allocations;
-        this.deliveries = deliveries;
         this.permissions = permissions;
     }
 
@@ -121,7 +105,6 @@ public class RequestsPage {
         try {
             boolean canIntake = permissions.hasPermission(account, Permission.INTAKE);
             canReview = permissions.hasPermission(account, Permission.REVIEW);
-            canDispatch = permissions.hasPermission(account, Permission.DISPATCH);
 
             HBox actions = new HBox(8);
             actions.setAlignment(Pos.CENTER_RIGHT);
@@ -339,20 +322,17 @@ public class RequestsPage {
         reservedSummary.setStyle("-fx-text-fill: " + UiKit.NAVY + "; -fx-font-weight: bold;");
         groupedDetailHeader.setWrapText(true);
         groupedDetailHeader.setStyle("-fx-text-fill: " + UiKit.MUTED + "; -fx-font-weight: bold;");
+        reservationDetailLabel.setWrapText(true);
+        reservationDetailLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: " + UiKit.NAVY + ";");
 
-        inspectorTitle.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: " + UiKit.NAVY + ";");
-        inspectorMeta.setWrapText(true);
-        inspectorMeta.setStyle("-fx-font-size: 12px; -fx-text-fill: " + UiKit.MUTED + ";");
-        statusPill.getStyleClass().add("status-pill");
-        stepperBar.setAlignment(Pos.CENTER_LEFT);
-        stepperBar.setPadding(new Insets(4, 0, 2, 0));
-        primaryActionsBox.setAlignment(Pos.CENTER_LEFT);
-        secondaryActionsBox.setAlignment(Pos.CENTER_RIGHT);
+        releaseReservationButton.getStyleClass().add("danger-button");
+        releaseReservationButton.setDisable(true);
+        releaseReservationButton.setOnAction(e -> releaseSelectedAllocation());
 
-        Region actionSpacer = new Region();
-        HBox.setHgrow(actionSpacer, Priority.ALWAYS);
-        actionBar.setAlignment(Pos.CENTER_LEFT);
-        actionBar.getChildren().setAll(primaryActionsBox, actionSpacer, secondaryActionsBox);
+        Label dispatchHint = new Label(
+                "Delivery scheduling, volunteer assignment, pickup, retry, cancellation, and handoff are managed on the Deliveries page.");
+        dispatchHint.setWrapText(true);
+        dispatchHint.setStyle("-fx-font-size: 12px; -fx-text-fill: " + UiKit.MUTED + ";");
 
         groupByRequestCheck.setSelected(true);
 
@@ -378,14 +358,14 @@ public class RequestsPage {
         groupedReservedTable.getSelectionModel().selectedItemProperty().addListener((obs, oldRow, selected) ->
                 updateGroupedLotDetail(selected));
         groupedLotDetailTable.getSelectionModel().selectedItemProperty().addListener((obs, oldRow, selected) ->
-                updateDeliveryControls());
+                updateReservationControls());
 
         configureLotReservationColumns(reservedTable, true);
         reservedTable.setPlaceholder(new Label("No allocation plans have been applied yet."));
         reservedTable.setPrefHeight(340);
         UiKit.fit(reservedTable);
         reservedTable.getSelectionModel().selectedItemProperty().addListener((obs, oldRow, selected) ->
-                updateDeliveryControls());
+                updateReservationControls());
 
         VBox groupedView = new VBox(12,
                 UiKit.card("Reserved plans grouped by request", groupedReservedTable),
@@ -399,7 +379,7 @@ public class RequestsPage {
             reservedTabBtn.setText("Planned & Reserved (" + (grouped
                     ? groupedReservedTable.getItems().size()
                     : reservedTable.getItems().size()) + ")");
-            updateDeliveryControls();
+            updateReservationControls();
         };
         groupByRequestCheck.setOnAction(e -> syncView.run());
         syncView.run();
@@ -407,16 +387,13 @@ public class RequestsPage {
         HBox controls = new HBox(16, groupByRequestCheck, reservedSummary);
         controls.setAlignment(Pos.CENTER_LEFT);
 
-        Region headerSpacer = new Region();
-        HBox.setHgrow(headerSpacer, Priority.ALWAYS);
-        VBox titleBlock = new VBox(2, inspectorTitle, inspectorMeta);
-        HBox inspectorHeader = new HBox(12, titleBlock, headerSpacer, statusPill);
-        inspectorHeader.setAlignment(Pos.CENTER_LEFT);
+        HBox reservationActions = new HBox(12, releaseReservationButton);
+        reservationActions.setAlignment(Pos.CENTER_LEFT);
 
-        VBox lifecycleCard = UiKit.card("Delivery lifecycle & actions",
-                inspectorHeader, stepperBar, calloutBox, actionSeparator, actionBar);
+        VBox reservationCard = UiKit.card("Reservation status & release",
+                reservationDetailLabel, reservationActions, dispatchHint);
 
-        return new VBox(12, UiKit.card("Applied allocation plans", controls), viewContainer, lifecycleCard);
+        return new VBox(12, UiKit.card("Applied allocation plans", controls), viewContainer, reservationCard);
     }
 
     private void configureLotReservationColumns(TableView<AllocationReservationView> table, boolean includeRequestColumns) {
@@ -441,7 +418,7 @@ public class RequestsPage {
         if (selected == null) {
             groupedDetailHeader.setText("Select a request above to inspect its individual lot reservations.");
             groupedLotDetailTable.getItems().clear();
-            updateDeliveryControls();
+            updateReservationControls();
             return;
         }
         groupedDetailHeader.setText(String.format("Request #%d · %s — %d lot reservation(s)",
@@ -450,7 +427,7 @@ public class RequestsPage {
         if (!selected.lines().isEmpty()) {
             groupedLotDetailTable.getSelectionModel().selectFirst();
         }
-        updateDeliveryControls();
+        updateReservationControls();
     }
 
     private void refresh() throws SQLException {
@@ -465,12 +442,6 @@ public class RequestsPage {
         kitsByRequest = requests.getRequestKits(account);
         Map<Integer, Integer> committed = allocations.getCommittedQuantities(account);
         List<AllocationReservationView> applied = allocations.getAppliedAllocations(account);
-        deliveriesByAllocation.clear();
-        if (canDispatch) {
-            for (Delivery delivery : deliveries.listAll(account)) {
-                deliveriesByAllocation.put(delivery.getAllocationId(), delivery);
-            }
-        }
 
         List<AssistanceRequest> pendingOrRejected = new ArrayList<>();
         List<AllocationCandidateRow> readyForAllocation = new ArrayList<>();
@@ -540,7 +511,7 @@ public class RequestsPage {
         } else if (!applied.isEmpty() && reservedTable.getSelectionModel().getSelectedItem() == null) {
             reservedTable.getSelectionModel().selectFirst();
         }
-        updateDeliveryControls();
+        updateReservationControls();
     }
 
     private void refreshQuietly() {
@@ -946,224 +917,24 @@ public class RequestsPage {
         return reservedTable.getSelectionModel().getSelectedItem();
     }
 
-    private void updateDeliveryControls() {
-        primaryActionsBox.getChildren().clear();
-        secondaryActionsBox.getChildren().clear();
-        calloutBox.getChildren().clear();
-        stepperBar.getChildren().clear();
-
+    private void updateReservationControls() {
         AllocationReservationView row = selectedReservationRow();
         if (row == null) {
-            inspectorTitle.setText("No allocation selected");
-            inspectorMeta.setText("Select a reserved allocation row above to inspect progress and take action.");
-            setNodeVisible(statusPill, false);
-            setNodeVisible(stepperBar, false);
-            setNodeVisible(calloutBox, false);
-            setNodeVisible(actionSeparator, false);
-            setNodeVisible(actionBar, false);
+            reservationDetailLabel.setText("Select a reserved allocation row above to inspect or release its hold.");
+            releaseReservationButton.setDisable(true);
             return;
         }
 
-        Delivery delivery = deliveriesByAllocation.get(row.allocationId());
-        boolean isActiveReservation = "ACTIVE".equals(row.reservationStatus());
-        boolean isNotScheduled = "NOT_SCHEDULED".equals(row.deliveryState()) && delivery == null;
-        boolean isReleased = "RELEASED".equals(row.reservationStatus());
+        boolean canRelease = canReview
+                && "ACTIVE".equals(row.reservationStatus())
+                && "NOT_SCHEDULED".equals(row.deliveryState());
+        releaseReservationButton.setDisable(!canRelease);
 
-        inspectorTitle.setText(String.format("Allocation #%d · Request #%d (%s)",
-                row.allocationId(), row.requestId(), row.requesterName()));
-        inspectorMeta.setText(buildInspectorMeta(row, delivery));
-
-        String stateCode = isReleased ? "RELEASED"
-                : (delivery != null ? delivery.getStateCode() : row.deliveryState());
-        applyStatusPill(stateCode);
-
-        if (!isReleased) {
-            buildLifecycleStepper(stateCode);
-            setNodeVisible(stepperBar, true);
-        } else {
-            setNodeVisible(stepperBar, false);
-        }
-
-        populateCallout(delivery, isReleased);
-        setNodeVisible(calloutBox, !calloutBox.getChildren().isEmpty());
-
-        if (isActiveReservation && isNotScheduled) {
-            if (canDispatch) {
-                primaryActionsBox.getChildren().add(styledButton(
-                        "Schedule Delivery →", "primary-button", e -> scheduleSelectedDelivery()));
-            }
-            if (canReview) {
-                secondaryActionsBox.getChildren().add(styledButton(
-                        "Release Reservation", "danger-button", e -> releaseSelectedAllocation()));
-            }
-        } else if (delivery != null && canDispatch && !isReleased) {
-            if (delivery.canPerform(DeliveryAction.PICK_UP)) {
-                String label = delivery.hasBeenPickedUp() ? "Resume Pickup →" : "Confirm Pickup →";
-                primaryActionsBox.getChildren().add(styledButton(
-                        label, "primary-button", e -> pickUpSelectedDelivery()));
-            }
-            if (delivery.canPerform(DeliveryAction.HAND_OFF)) {
-                primaryActionsBox.getChildren().add(styledButton(
-                        "Confirm Handoff ✓", "success-button", e -> handOffSelectedDelivery()));
-            }
-            if (delivery.canPerform(DeliveryAction.RETRY)) {
-                primaryActionsBox.getChildren().add(styledButton(
-                        "Retry Delivery ↻", "primary-button", e -> retrySelectedDelivery()));
-            }
-            if (delivery.canPerform(DeliveryAction.FAIL)) {
-                secondaryActionsBox.getChildren().add(styledButton(
-                        "Record Failure", "warning-button", e -> failSelectedDelivery()));
-            }
-            if (delivery.canPerform(DeliveryAction.CANCEL) && !delivery.hasBeenPickedUp()) {
-                secondaryActionsBox.getChildren().add(styledButton(
-                        "Cancel Delivery", "danger-button", e -> cancelSelectedDelivery()));
-            }
-        }
-
-        boolean hasActions = !primaryActionsBox.getChildren().isEmpty()
-                || !secondaryActionsBox.getChildren().isEmpty();
-        setNodeVisible(actionSeparator, hasActions);
-        setNodeVisible(actionBar, hasActions);
-    }
-
-    private String buildInspectorMeta(AllocationReservationView row, Delivery delivery) {
-        StringBuilder meta = new StringBuilder(String.format(
-                "%s (%d unit(s) · Lot #%d)  ·  Policy: %s  ·  Reservation: %s",
+        reservationDetailLabel.setText(String.format(
+                "Allocation #%d · Request #%d (%s) — %s (%d unit(s), Lot #%d)  |  Policy: %s  |  Reservation: %s  |  Delivery: %s",
+                row.allocationId(), row.requestId(), row.requesterName(),
                 row.itemName(), row.allocatedQuantity(), row.lotId(),
-                row.policyName(), row.reservationStatus()));
-        if (delivery != null) {
-            meta.append("  ·  Delivery #").append(delivery.getDeliveryId());
-            if (delivery.hasBeenPickedUp()) {
-                meta.append("  ·  Picked up ").append(delivery.getPickedUpAt());
-            }
-            if (delivery.getHandedOffAt() != null) {
-                meta.append("  ·  Handed off ").append(delivery.getHandedOffAt());
-            }
-        }
-        return meta.toString();
-    }
-
-    private void applyStatusPill(String stateCode) {
-        statusPill.getStyleClass().removeAll("pill-neutral", "pill-blue", "pill-teal", "pill-red", "pill-green");
-        String label;
-        String pillClass;
-        switch (stateCode) {
-            case "SCHEDULED" -> {
-                label = "SCHEDULED";
-                pillClass = "pill-blue";
-            }
-            case "PICKED_UP" -> {
-                label = "PICKED UP";
-                pillClass = "pill-teal";
-            }
-            case "FAILED" -> {
-                label = "FAILED";
-                pillClass = "pill-red";
-            }
-            case "HANDED_OFF" -> {
-                label = "HANDED OFF";
-                pillClass = "pill-green";
-            }
-            case "RELEASED" -> {
-                label = "RELEASED";
-                pillClass = "pill-neutral";
-            }
-            default -> {
-                label = "NOT SCHEDULED";
-                pillClass = "pill-neutral";
-            }
-        }
-        statusPill.setText(label);
-        statusPill.getStyleClass().add(pillClass);
-        setNodeVisible(statusPill, true);
-    }
-
-    private void buildLifecycleStepper(String stateCode) {
-        int currentStep = switch (stateCode) {
-            case "SCHEDULED" -> 1;
-            case "PICKED_UP", "FAILED" -> 2;
-            case "HANDED_OFF" -> 3;
-            default -> 0;
-        };
-        boolean isFailed = "FAILED".equals(stateCode);
-        String[] labels = {"Reserved", "Scheduled", isFailed ? "Failed" : "Picked Up", "Handed Off"};
-
-        for (int i = 0; i < labels.length; i++) {
-            String chipText;
-            String chipStyle;
-            if (i < currentStep) {
-                chipText = "✓ " + labels[i];
-                chipStyle = "step-done";
-            } else if (i == currentStep) {
-                chipText = (i + 1) + ". " + labels[i];
-                chipStyle = isFailed ? "step-failed" : ("HANDED_OFF".equals(stateCode) ? "step-done" : "step-active");
-                if ("HANDED_OFF".equals(stateCode)) {
-                    chipText = "✓ " + labels[i];
-                }
-            } else {
-                chipText = (i + 1) + ". " + labels[i];
-                chipStyle = "step-upcoming";
-            }
-            Label chip = new Label(chipText);
-            chip.getStyleClass().addAll("step-chip", chipStyle);
-            stepperBar.getChildren().add(chip);
-            if (i < labels.length - 1) {
-                Label arrow = new Label("→");
-                arrow.getStyleClass().add("step-arrow");
-                stepperBar.getChildren().add(arrow);
-            }
-        }
-    }
-
-    private void populateCallout(Delivery delivery, boolean isReleased) {
-        if (isReleased) {
-            String reason = (delivery != null && delivery.getFailureReason() != null
-                    && !delivery.getFailureReason().isBlank())
-                    ? " (" + delivery.getFailureReason() + ")"
-                    : "";
-            addCallout("Reservation released" + reason
-                    + " — stock has returned to the usable pool and can be re-allocated.",
-                    "callout-muted", "#475569");
-            return;
-        }
-        if (delivery == null) {
-            return;
-        }
-        if ("FAILED".equals(delivery.getStateCode())) {
-            String reason = delivery.getFailureReason() == null ? "No reason recorded" : delivery.getFailureReason();
-            String msg = "Delivery attempt failed: " + reason
-                    + (delivery.hasBeenPickedUp()
-                    ? "  ·  Stock was already picked up; retrying will not deduct inventory twice."
-                    : "");
-            addCallout(msg, "callout-error", "#991B1B");
-        } else if ("HANDED_OFF".equals(delivery.getStateCode())) {
-            String at = delivery.getHandedOffAt() == null ? "" : " at " + delivery.getHandedOffAt();
-            addCallout("✓ Handoff confirmed" + at + " — delivery is complete and further confirmations are blocked.",
-                    "callout-success", "#166534");
-        }
-    }
-
-    private void addCallout(String text, String boxClass, String textHex) {
-        calloutBox.getStyleClass().setAll(boxClass);
-        Label label = new Label(text);
-        label.setWrapText(true);
-        label.setStyle("-fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: " + textHex + ";");
-        calloutBox.getChildren().setAll(label);
-    }
-
-    private static Button styledButton(String text, String styleClass,
-                                       javafx.event.EventHandler<ActionEvent> handler) {
-        Button button = new Button(text);
-        if (styleClass != null && !styleClass.isBlank()) {
-            button.getStyleClass().add(styleClass);
-        }
-        button.setOnAction(handler);
-        return button;
-    }
-
-    private static void setNodeVisible(Node node, boolean visible) {
-        node.setVisible(visible);
-        node.setManaged(visible);
+                row.policyName(), row.reservationStatus(), row.deliveryState()));
     }
 
     private void releaseSelectedAllocation() {
@@ -1187,124 +958,6 @@ public class RequestsPage {
         } catch (SQLException | RuntimeException ex) {
             UiKit.error(ex);
         }
-    }
-
-    private void scheduleSelectedDelivery() {
-        AllocationReservationView row = selectedReservationRow();
-        if (row == null) {
-            return;
-        }
-        try {
-            Delivery created = deliveries.schedule(account, row.allocationId());
-            refresh();
-            status.setText("Delivery #" + created.getDeliveryId()
-                    + " scheduled for Allocation #" + row.allocationId() + ".");
-        } catch (SQLException | RuntimeException ex) {
-            UiKit.error(ex);
-        }
-    }
-
-    private void pickUpSelectedDelivery() {
-        Delivery delivery = requireSelectedDelivery();
-        if (delivery == null) {
-            return;
-        }
-        boolean alreadyConsumed = delivery.hasBeenPickedUp();
-        try {
-            Delivery updated = deliveries.pickUp(account, delivery.getDeliveryId());
-            refresh();
-            status.setText(alreadyConsumed
-                    ? "Delivery #" + updated.getDeliveryId()
-                    + " picked up again after retry (already-consumed stock was not deducted twice)."
-                    : "Delivery #" + updated.getDeliveryId()
-                    + " picked up; reserved stock deducted from on-hand inventory.");
-        } catch (SQLException | RuntimeException ex) {
-            UiKit.error(ex);
-        }
-    }
-
-    private void failSelectedDelivery() {
-        Delivery delivery = requireSelectedDelivery();
-        if (delivery == null) {
-            return;
-        }
-        TextInputDialog dialog = new TextInputDialog();
-        dialog.setTitle("Record Delivery Failure");
-        dialog.setHeaderText("Delivery #" + delivery.getDeliveryId());
-        dialog.setContentText("Failure reason:");
-        dialog.showAndWait().ifPresent(reason -> {
-            try {
-                Delivery updated = deliveries.fail(account, delivery.getDeliveryId(), reason);
-                refresh();
-                status.setText("Delivery #" + updated.getDeliveryId()
-                        + " marked FAILED: " + updated.getFailureReason());
-            } catch (SQLException | RuntimeException ex) {
-                UiKit.error(ex);
-            }
-        });
-    }
-
-    private void retrySelectedDelivery() {
-        Delivery delivery = requireSelectedDelivery();
-        if (delivery == null) {
-            return;
-        }
-        try {
-            Delivery updated = deliveries.retry(account, delivery.getDeliveryId());
-            refresh();
-            status.setText("Delivery #" + updated.getDeliveryId()
-                    + " retried and returned to SCHEDULED.");
-        } catch (SQLException | RuntimeException ex) {
-            UiKit.error(ex);
-        }
-    }
-
-    private void handOffSelectedDelivery() {
-        Delivery delivery = requireSelectedDelivery();
-        if (delivery == null) {
-            return;
-        }
-        try {
-            Delivery updated = deliveries.handOff(account, delivery.getDeliveryId());
-            refresh();
-            status.setText("Delivery #" + updated.getDeliveryId()
-                    + " handed off and allocation completed.");
-        } catch (SQLException | RuntimeException ex) {
-            UiKit.error(ex);
-        }
-    }
-
-    private void cancelSelectedDelivery() {
-        Delivery delivery = requireSelectedDelivery();
-        if (delivery == null) {
-            return;
-        }
-        TextInputDialog dialog = new TextInputDialog("Coordinator cancelled");
-        dialog.setTitle("Cancel Delivery");
-        dialog.setHeaderText("Delivery #" + delivery.getDeliveryId());
-        dialog.setContentText("Cancellation reason (optional):");
-        dialog.showAndWait().ifPresent(reason -> {
-            try {
-                Delivery updated = deliveries.cancel(account, delivery.getDeliveryId(), reason);
-                refresh();
-                status.setText("Delivery #" + updated.getDeliveryId()
-                        + " cancelled and its stock reservations were released.");
-            } catch (SQLException | RuntimeException ex) {
-                UiKit.error(ex);
-            }
-        });
-    }
-
-    private Delivery requireSelectedDelivery() {
-        AllocationReservationView row = selectedReservationRow();
-        if (row == null) {
-            return null;
-        }
-        Delivery delivery = deliveriesByAllocation.get(row.allocationId());
-        if (delivery == null) {
-            status.setText("Schedule a delivery for Allocation #" + row.allocationId() + " first.");
-        }
-        return delivery;
     }
 
     private record AllocationCandidateRow(

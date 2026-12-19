@@ -135,6 +135,7 @@ public class DeliveryService {
             delivery.handOff();
             deliveryDAO.update(connection, delivery);
             allocationDAO.updateAllocationStatus(connection, delivery.getAllocationId(), "COMPLETED");
+            allocationDAO.refreshRequestFulfillmentStatus(connection, delivery.getAllocationId());
             return delivery;
         });
     }

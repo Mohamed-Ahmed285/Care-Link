@@ -4,10 +4,14 @@ import com.example.carelink.dao.DispatchDAO;
 import com.example.carelink.model.ReliefEvent;
 
 import java.sql.SQLException;
-import java.util.List;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 public class ReliefEventPublisher {
+    private static final DateTimeFormatter TIMESTAMP_FORMAT =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
     private final DispatchDAO dispatchDAO;
     private final CopyOnWriteArrayList<ReliefEventListener> listeners = new CopyOnWriteArrayList<>();
 
@@ -25,8 +29,9 @@ public class ReliefEventPublisher {
 
     public void publish(String eventType, String aggregateType, int aggregateId, String payload)
             throws SQLException {
-        dispatchDAO.insertReliefEvent(eventType, aggregateType, aggregateId, payload);
-        ReliefEvent event = new ReliefEvent(0, eventType, aggregateType, aggregateId, payload, null);
+        int eventId = dispatchDAO.insertReliefEvent(eventType, aggregateType, aggregateId, payload);
+        String now = LocalDateTime.now().format(TIMESTAMP_FORMAT);
+        ReliefEvent event = new ReliefEvent(eventId, eventType, aggregateType, aggregateId, payload, now);
         for (ReliefEventListener listener : listeners) {
             listener.onReliefEvent(event);
         }

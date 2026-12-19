@@ -33,6 +33,7 @@ import com.example.carelink.service.DispatchService;
 import com.example.carelink.service.InventoryService;
 import com.example.carelink.service.JdbcRequestIntakeGateway;
 import com.example.carelink.service.PartnerImportService;
+import com.example.carelink.service.PartnerInbox;
 import com.example.carelink.service.PartnerService;
 import com.example.carelink.service.PermissionService;
 import com.example.carelink.service.ReportService;
@@ -64,6 +65,7 @@ public final class AppContext {
     private final ReliefEventPublisher reliefEventPublisher;
     private final DispatchCommandExecutor dispatchCommandExecutor;
     private final DispatchService dispatchService;
+    private final PartnerInbox partnerInbox;
     private final RequestStatusView requestStatusView;
     private final ShortageAlertPanel shortageAlertPanel;
     private final PageFactory pageFactory;
@@ -90,6 +92,14 @@ public final class AppContext {
         RequestIntakeGateway intakeGateway = new JdbcRequestIntakeGateway();
         mockFeedDAO = new MockFeedDAO();
 
+        reliefEventPublisher = new ReliefEventPublisher(dispatchDAO);
+        partnerInbox = new PartnerInbox(dispatchDAO);
+        requestStatusView = new RequestStatusView(dispatchDAO);
+        shortageAlertPanel = new ShortageAlertPanel();
+        reliefEventPublisher.subscribe(partnerInbox);
+        reliefEventPublisher.subscribe(requestStatusView);
+        reliefEventPublisher.subscribe(shortageAlertPanel);
+
         permissionService = new PermissionService(permissionDAO, accountDAO);
         accountService = new AccountService(accountDAO, volunteerDAO);
         partnerService = new PartnerService(partnerDAO);
@@ -100,23 +110,21 @@ public final class AppContext {
         aidKitService = new AidKitService(aidKitDAO, supplyItemDAO, inventoryService);
         reportService = new ReportService(reportDAO);
         requestService = new AssistanceRequestService(
-                assistanceRequestDAO, partnerDAO, supplyItemDAO, requestKitDAO, aidKitService, permissionService);
+                assistanceRequestDAO, partnerDAO, supplyItemDAO, requestKitDAO, aidKitService,
+                permissionService, reliefEventPublisher);
         allocationPlanner = new AllocationPlanner(stockLotDAO);
         allocationService = new AllocationService(requestService, assistanceRequestDAO, allocationDAO,
-                stockLotDAO, allocationPlanner, shortageAlertDAO, requestKitDAO, aidKitService, permissionService);
+                stockLotDAO, allocationPlanner, shortageAlertDAO, requestKitDAO, aidKitService,
+                permissionService, reliefEventPublisher);
         deliveryService = new DeliveryService(deliveryDAO, allocationDAO, stockLotDAO, permissionService);
-        reliefEventPublisher = new ReliefEventPublisher(dispatchDAO);
-        requestStatusView = new RequestStatusView();
-        shortageAlertPanel = new ShortageAlertPanel();
-        reliefEventPublisher.subscribe(requestStatusView);
-        reliefEventPublisher.subscribe(shortageAlertPanel);
         dispatchCommandExecutor = new DispatchCommandExecutor();
         dispatchService = new DispatchService(deliveryService, availabilityService,
-                dispatchDAO, reliefEventPublisher);
+                dispatchDAO, reliefEventPublisher, permissionService);
 
         pageFactory = new PageFactory(accountService, permissionService, partnerService,
                 volunteerService, availabilityService, inventoryService, aidKitService, reportService,
-                requestService, allocationService, deliveryService, dispatchService);
+                requestService, allocationService, deliveryService, dispatchService,
+                dispatchCommandExecutor, partnerInbox, requestStatusView, shortageAlertPanel);
         viewLoader = new ViewLoader(this::createController);
     }
 
@@ -136,6 +144,7 @@ public final class AppContext {
     public DispatchService dispatchService() { return dispatchService; }
     public DispatchCommandExecutor dispatchCommandExecutor() { return dispatchCommandExecutor; }
     public ReliefEventPublisher reliefEventPublisher() { return reliefEventPublisher; }
+    public PartnerInbox partnerInbox() { return partnerInbox; }
     public RequestStatusView requestStatusView() { return requestStatusView; }
     public ShortageAlertPanel shortageAlertPanel() { return shortageAlertPanel; }
     public MockFeedDAO mockFeedDAO() { return mockFeedDAO; }

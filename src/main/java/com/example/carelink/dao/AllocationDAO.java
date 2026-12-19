@@ -205,6 +205,73 @@ public class AllocationDAO {
         }
     }
 
+    /**
+     * Recalculates the parent request's fulfillment status after an allocation completes handoff:
+     * marks the request {@code FULFILLED} when every item's delivered quantity meets its requested quantity,
+     * or {@code PARTIALLY_FULFILLED} when at least one unit has been delivered.
+     */
+    public void refreshRequestFulfillmentStatus(Connection connection, int allocationId) throws SQLException {
+        Integer requestId = null;
+        try (PreparedStatement findReq = connection.prepareStatement(
+                "SELECT request_id FROM allocations WHERE allocation_id = ?")) {
+            findReq.setInt(1, allocationId);
+            try (ResultSet rs = findReq.executeQuery()) {
+                if (rs.next()) {
+                    requestId = rs.getInt("request_id");
+                }
+            }
+        }
+        if (requestId == null) {
+            return;
+        }
+
+        String summarySql = """
+                SELECT ri.requested_quantity,
+                       COALESCE(SUM(CASE WHEN a.allocation_status = 'COMPLETED'
+                                         THEN apl.allocated_quantity ELSE 0 END), 0) AS delivered_quantity
+                FROM request_items ri
+                LEFT JOIN allocation_plan_lines apl ON apl.request_item_id = ri.request_item_id
+                LEFT JOIN allocations a ON a.plan_id = apl.plan_id
+                WHERE ri.request_id = ?
+                GROUP BY ri.request_item_id, ri.requested_quantity
+                """;
+        boolean hasItems = false;
+        boolean allFulfilled = true;
+        boolean anyDelivered = false;
+        try (PreparedStatement summaryStmt = connection.prepareStatement(summarySql)) {
+            summaryStmt.setInt(1, requestId);
+            try (ResultSet rs = summaryStmt.executeQuery()) {
+                while (rs.next()) {
+                    hasItems = true;
+                    int requested = rs.getInt("requested_quantity");
+                    int delivered = rs.getInt("delivered_quantity");
+                    if (delivered > 0) {
+                        anyDelivered = true;
+                    }
+                    if (delivered < requested) {
+                        allFulfilled = false;
+                    }
+                }
+            }
+        }
+        if (!hasItems || !anyDelivered) {
+            return;
+        }
+
+        String nextStatus = allFulfilled ? "FULFILLED" : "PARTIALLY_FULFILLED";
+        String updateSql = """
+                UPDATE assistance_requests
+                SET request_status = ?
+                WHERE request_id = ?
+                  AND request_status IN ('APPROVED', 'PARTIALLY_FULFILLED')
+                """;
+        try (PreparedStatement updateStmt = connection.prepareStatement(updateSql)) {
+            updateStmt.setString(1, nextStatus);
+            updateStmt.setInt(2, requestId);
+            updateStmt.executeUpdate();
+        }
+    }
+
     public boolean hasDelivery(Connection connection, int allocationId) throws SQLException {
         String sql = "SELECT 1 FROM deliveries WHERE allocation_id = ? LIMIT 1";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {

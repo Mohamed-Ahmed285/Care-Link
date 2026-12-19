@@ -15,6 +15,7 @@ final class TestDatabase {
     static AppContext init(Path tempDir) {
         Path dbFile = tempDir.resolve("carelink-test.db");
         System.setProperty("carelink.db.url", "jdbc:sqlite:" + dbFile.toAbsolutePath());
+        System.setProperty("carelink.seed.script", DatabaseInitializer.FULL_SEED);
         DatabaseInitializer.initialize();
         return new AppContext();
     }
