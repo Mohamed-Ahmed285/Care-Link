@@ -9,6 +9,7 @@ import com.example.carelink.dao.AidKitDAO;
 import com.example.carelink.dao.AssistanceRequestDAO;
 import com.example.carelink.dao.AvailabilityDAO;
 import com.example.carelink.dao.DeliveryDAO;
+import com.example.carelink.dao.DispatchDAO;
 import com.example.carelink.dao.DonationDAO;
 import com.example.carelink.dao.MockFeedDAO;
 import com.example.carelink.dao.PartnerDAO;
@@ -27,6 +28,8 @@ import com.example.carelink.service.AllocationPlanner;
 import com.example.carelink.service.AssistanceRequestService;
 import com.example.carelink.service.AvailabilityService;
 import com.example.carelink.service.DeliveryService;
+import com.example.carelink.service.DispatchCommandExecutor;
+import com.example.carelink.service.DispatchService;
 import com.example.carelink.service.InventoryService;
 import com.example.carelink.service.JdbcRequestIntakeGateway;
 import com.example.carelink.service.PartnerImportService;
@@ -35,6 +38,9 @@ import com.example.carelink.service.PermissionService;
 import com.example.carelink.service.ReportService;
 import com.example.carelink.service.RequestIntakeGateway;
 import com.example.carelink.service.VolunteerService;
+import com.example.carelink.service.ReliefEventPublisher;
+import com.example.carelink.service.RequestStatusView;
+import com.example.carelink.service.ShortageAlertPanel;
 import com.example.carelink.ui.PageFactory;
 import com.example.carelink.ui.ViewLoader;
 
@@ -54,6 +60,12 @@ public final class AppContext {
     private final AllocationPlanner allocationPlanner;
     private final AllocationService allocationService;
     private final DeliveryService deliveryService;
+    private final DispatchDAO dispatchDAO;
+    private final ReliefEventPublisher reliefEventPublisher;
+    private final DispatchCommandExecutor dispatchCommandExecutor;
+    private final DispatchService dispatchService;
+    private final RequestStatusView requestStatusView;
+    private final ShortageAlertPanel shortageAlertPanel;
     private final PageFactory pageFactory;
     private final ViewLoader viewLoader;
 
@@ -72,6 +84,7 @@ public final class AppContext {
         RequestKitDAO requestKitDAO = new RequestKitDAO();
         AllocationDAO allocationDAO = new AllocationDAO();
         DeliveryDAO deliveryDAO = new DeliveryDAO();
+        dispatchDAO = new DispatchDAO();
         ShortageAlertDAO shortageAlertDAO = new ShortageAlertDAO();
         ReportDAO reportDAO = new ReportDAO();
         RequestIntakeGateway intakeGateway = new JdbcRequestIntakeGateway();
@@ -92,10 +105,18 @@ public final class AppContext {
         allocationService = new AllocationService(requestService, assistanceRequestDAO, allocationDAO,
                 stockLotDAO, allocationPlanner, shortageAlertDAO, requestKitDAO, aidKitService, permissionService);
         deliveryService = new DeliveryService(deliveryDAO, allocationDAO, stockLotDAO, permissionService);
+        reliefEventPublisher = new ReliefEventPublisher(dispatchDAO);
+        requestStatusView = new RequestStatusView();
+        shortageAlertPanel = new ShortageAlertPanel();
+        reliefEventPublisher.subscribe(requestStatusView);
+        reliefEventPublisher.subscribe(shortageAlertPanel);
+        dispatchCommandExecutor = new DispatchCommandExecutor();
+        dispatchService = new DispatchService(deliveryService, availabilityService,
+                dispatchDAO, reliefEventPublisher);
 
         pageFactory = new PageFactory(accountService, permissionService, partnerService,
                 volunteerService, availabilityService, inventoryService, aidKitService, reportService,
-                requestService, allocationService, deliveryService);
+                requestService, allocationService, deliveryService, dispatchService);
         viewLoader = new ViewLoader(this::createController);
     }
 
@@ -112,6 +133,11 @@ public final class AppContext {
     public AllocationPlanner allocationPlanner() { return allocationPlanner; }
     public AllocationService allocationService() { return allocationService; }
     public DeliveryService deliveryService() { return deliveryService; }
+    public DispatchService dispatchService() { return dispatchService; }
+    public DispatchCommandExecutor dispatchCommandExecutor() { return dispatchCommandExecutor; }
+    public ReliefEventPublisher reliefEventPublisher() { return reliefEventPublisher; }
+    public RequestStatusView requestStatusView() { return requestStatusView; }
+    public ShortageAlertPanel shortageAlertPanel() { return shortageAlertPanel; }
     public MockFeedDAO mockFeedDAO() { return mockFeedDAO; }
     public ViewLoader viewLoader() { return viewLoader; }
 
