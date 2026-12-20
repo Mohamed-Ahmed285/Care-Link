@@ -30,7 +30,7 @@ rm -f carelink.db
 
 *(Passwords are stored as plain text for demo convenience only.)*
 
-## Implemented GoF Design Patterns (7 Core + 1 Bonus)
+## Implemented GoF Design Patterns (7 Core + 2 Bonus)
 
 | # | Pattern | Category | Tier | Key Participating Classes |
 |---|---|---|---|---|
@@ -42,6 +42,7 @@ rm -f carelink.db
 | 6 | **Command** | Behavioral | Core | `DispatchCommandExecutor`, `DispatchCommand`, `SchedulePickup`, `ConfirmHandoff`, `CancelDispatch`, `RetryDispatch`, `DispatchService` |
 | 7 | **Observer** | Behavioral | Core | `ReliefEventPublisher`, `ReliefEventListener`, `PartnerInbox`, `RequestStatusView`, `ShortageAlertPanel`, `ReliefEvent` |
 | 8 | **Chain of Responsibility** | Behavioral | **Bonus** | `VerificationHandler`, `RequiredFieldsCheck`, `PartnerEligibilityCheck`, `ColdStorageCheck`, `ShelterProgramCheck`, `AssistanceRequestService` |
+| 9 | **Singleton** | Creational | **Bonus** | `DatabaseConnection` (`INSTANCE`, `getInstance()`, `getConnection()` with `PRAGMA foreign_keys = ON`) |
 
 ## Documentation & UML Deliverables
 

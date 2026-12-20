@@ -19,7 +19,7 @@ rm -f carelink.db   # Optional: start from a clean database
 | Donor | `donor@carelink.com` | `donor123` |
 | Volunteer | `volunteer@carelink.com` | `volunteer123` |
 
-## 2. GoF Design Pattern Matrix (7 Core + 1 Bonus)
+## 2. GoF Design Pattern Matrix (7 Core + 2 Bonus)
 
 | Pattern | Design Problem | Participating Classes | Usage Scenario | Benefit / Trade-off |
 |---|---|---|---|---|
@@ -31,8 +31,9 @@ rm -f carelink.db   # Optional: start from a clean database
 | **Command**<br>Behavioral · Tabs 1, 4 | Dispatch staff operations (schedule, handoff, cancel, retry) must be decoupled from UI handlers and recorded in an audit log. | `DispatchCommandExecutor (Invoker)`<br>`DispatchCommand (Command)`<br>`SchedulePickup, ConfirmHandoff, CancelDispatch, RetryDispatch`<br>`DispatchService (Receiver)` | DeliveriesPage wraps actions in concrete commands executed via DispatchCommandExecutor and logged to dispatch_history. | **+ Benefit:** Uniform command contract decouples UI actions from execution and standardizes audit history.<br>**− Trade-off:** Adds four thin command classes; DB audit writes remain in the receiver for transaction atomicity. |
 | **Observer**<br>Behavioral · Tabs 1, 4 | Committed request, shortage, and handoff changes must notify partner inboxes, live status views, and shortage panels independently. | `ReliefEventPublisher (Subject)`<br>`ReliefEventListener (Observer)`<br>`PartnerInbox, RequestStatusView, ShortageAlertPanel`<br>`ReliefEvent (Payload)` | AppContext subscribes all three observers at startup; services call publish() only after connection.commit(). | **+ Benefit:** Loose coupling between domain transactions and notification channels; post-commit publishing prevents phantom alerts.<br>**− Trade-off:** Synchronous listener iteration can slow callers if an observer performs heavy work. |
 | **Chain of Responsibility** *(Bonus)*<br>Behavioral · Tabs 1, 3 | Request verification shares baseline checks while enforcing different partner rules for refrigerated food vs. shelter requests. | `VerificationHandler (Abstract Handler)`<br>`RequiredFieldsCheck, PartnerEligibilityCheck`<br>`ColdStorageCheck, ShelterProgramCheck`<br>`AssistanceRequestService (Client)` | forRequest() links common checks with type-specific checks, short-circuiting on failure and logging each step. | **+ Benefit:** Single-responsibility rule handlers; dynamically composes per-type pipelines with step-level audit records.<br>**− Trade-off:** Short-circuiting reports one failure per review pass and adds four small handler classes. |
+| **Singleton** *(Bonus)*<br>Creational · Tabs 1, 2 | All DAOs and transactional services must obtain SQLite connections from one central gateway that resolves the DB URL and enforces foreign keys. | `DatabaseConnection (Singleton)`<br>`INSTANCE, getInstance(), getConnection()`<br>`DatabaseInitializer, DAOs & Services (Clients)` | Callers obtain connections via getInstance() and getConnection() so PRAGMA foreign_keys = ON and the active DB URL apply uniformly. | **+ Benefit:** Centralizes JDBC URL resolution and PRAGMA foreign_keys = ON across all 17 DAOs and services.<br>**− Trade-off:** Introduces global state that complicates DAO mocking (mitigated via -Dcarelink.db.url in tests). |
 
-**Bonus Pattern Justification (Chain of Responsibility):** Added as an 8th distinct GoF pattern because request verification mixes shared baseline checks (`RequiredFieldsCheck`, `PartnerEligibilityCheck`) with conditional category checks (`ColdStorageCheck` for refrigerated food, `ShelterProgramCheck` for shelter). Each handler returns its own rejection reason and logs to `request_verifications` (UML: Tabs 1 & 3; Demo: Scenario 3.8).
+**Bonus Patterns Justification:** **Chain of Responsibility** (8th pattern) separates shared verification (`RequiredFieldsCheck`, `PartnerEligibilityCheck`) from conditional partner checks (`ColdStorageCheck` for refrigerated food, `ShelterProgramCheck` for shelter), logging every step to `request_verifications` (UML Tabs 1 & 3; Scenario 3.8). **Singleton** (9th pattern) provides one thread-safe SQLite connection gateway (`DatabaseConnection.INSTANCE`) enforcing `PRAGMA foreign_keys = ON` and `-Dcarelink.db.url` overrides uniformly across all DAOs and services (UML Tabs 1 & 2; Scenario 3.9).
 
 ## 3. Runnable Scenarios (Fresh Database)
 
@@ -84,6 +85,11 @@ rm -f carelink.db   # Optional: start from a clean database
 3. Open Partners: enable Cold Storage on Demo Food Bank and Shelter Program approval on Demo Community Center (Save changes for each).
 4. Return to Requests → Pending & Review and click Verify and approve on both requests again.
 - **Verify:** Food fails at ColdStorageCheck and shelter fails at ShelterProgramCheck with distinct messages; after updating partner eligibility, both pass and become APPROVED.
+
+### 3.9 Singleton (Bonus) — *Creational, UML Tabs 1, 2*
+1. Delete carelink.db and run ./mvnw javafx:run; DatabaseInitializer and all DAOs open connections through DatabaseConnection.getInstance().
+2. Run ./mvnw test where TestDatabase overrides -Dcarelink.db.url to route the same singleton gateway to isolated temp SQLite files.
+- **Verify:** A single DatabaseConnection.INSTANCE serves every DAO/service, PRAGMA foreign_keys = ON is enforced on every connection, and all 38 tests pass.
 
 ## 4. Automated Test Verification
 
